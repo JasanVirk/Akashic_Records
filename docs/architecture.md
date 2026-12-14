@@ -28,6 +28,14 @@ TypeScript everywhere. React + Vite (`apps/web`), Express (`apps/api`), PostgreS
 
 `UserLibraryEntry` stores `lastReadChapterLabel` exactly as entered (e.g. `12.5`, `Side Story 3`) and an optional `lastReadChapterSortValue`, set only when the label is safely numeric (see `packages/shared/src/chapter.ts`). Non-numeric labels have a null sort value and are never guessed. Progress may move backwards. Statistics only sum comparable numeric values.
 
+## Recommendations and stats (Phase 1F)
+
+- `GET /api/insights/recommendations` and `GET /api/insights/stats`: login required, read only, based only on the caller's own library.
+- Taste profile: each tag (genre or story theme) of a library title adds a weight by status (Reading 1, Completed 1, Plan to read 0.5, On hold 0.25, Dropped −1) plus 1.5 for a favourite that is not dropped. Candidates are catalogue titles not already in the library that share a liked tag; score is the sum of tag weights, so tags from dropped titles count against a candidate.
+- Every recommendation carries `reasons` (matched tags and the favourite it resembles). With nothing to learn from, the result is empty with a notice, not filler.
+- No provider scores are used. Candidates are capped at 500 per request; this is a simple tag-overlap ranking, not Story Finder (Phase 2).
+- Stats are plain counts (by status, by format, favourites, top genres, entries with a saved chapter). There is deliberately no "chapters read" total, because progress is a free-form label.
+
 ## Provider synchronization rules
 
 - Respect documented rate limits; identifiable User-Agent; HTTP 429 handled with bounded exponential backoff (honouring `Retry-After`).

@@ -133,3 +133,22 @@ export interface LibraryList {
   totalPages: number;
   results: LibraryEntry[];
 }
+
+export interface Recommendation {
+  id: string;
+  mainTitle: string;
+  formatType: string;
+  publicationStatus: string;
+  coverUrl: string | null;
+  matchedTags: string[];
+  reasons: string[];
+}
+
+export interface LibraryStats {
+  total: number;
+  byStatus: Record<string, number>;
+  byFormat: Record<string, number>;
+  favourites: number;
+  withProgress: number;
+  topGenres: { name: string; count: number }[];
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, LIBRARY_STATUSES, STATUS_LABEL, type LibraryEntry, type LibraryList } from "../api";
 import { useAuth } from "../auth";
+import { Recommendations, StatsPanel } from "./Insights";
 
 function Row({ e }: { e: LibraryEntry }) {
   return (
@@ -68,6 +69,7 @@ export function LibraryPage() {
   return (
     <>
       <h1>My library</h1>
+      <StatsPanel />
       {cont.length > 0 && (
         <section>
           <h2>Continue reading</h2>
@@ -110,6 +112,7 @@ export function LibraryPage() {
           ))}
         </ul>
       )}
+      <Recommendations />
     </>
   );
 }

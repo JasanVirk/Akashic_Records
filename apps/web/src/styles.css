@@ -234,3 +234,15 @@ button.danger {
   color: var(--err);
   border-color: var(--err);
 }
+.stats {
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.stats h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+ul.chips {
+  list-style: none;
+  margin: 0 0 0.5rem;
+}

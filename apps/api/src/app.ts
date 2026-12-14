@@ -9,6 +9,7 @@ import { errorHandler } from "./errors.js";
 import { authRouter, type AuthRouteOptions } from "./routes/auth.js";
 import { adminProvidersRouter, type ProviderAdapters } from "./routes/adminProviders.js";
 import { coversRouter, type CoverOptions } from "./routes/covers.js";
+import { insightsRouter } from "./routes/insights.js";
 import { libraryRouter } from "./routes/library.js";
 import { titlesRouter } from "./routes/titles.js";
 import { usersRouter } from "./routes/users.js";
@@ -37,6 +38,7 @@ export function createApp(opts: AppOptions) {
   app.use("/api/auth", authRouter(prisma, opts));
   app.use("/api/users", usersRouter(prisma));
   app.use("/api/library", libraryRouter(prisma));
+  app.use("/api/insights", insightsRouter(prisma));
   app.use("/api", titlesRouter(prisma));
   app.use("/api/covers", coversRouter(prisma, opts.covers));
   app.use("/api/admin/providers", adminProvidersRouter(prisma, opts.providers ?? {}));
