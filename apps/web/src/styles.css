@@ -203,3 +203,34 @@ td {
     grid-template-columns: 1fr;
   }
 }
+.library-box {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 420px;
+  margin: 1rem 0;
+}
+.library-box h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.progress {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.progress label {
+  flex: 1 1 180px;
+}
+button.danger {
+  background: transparent;
+  color: var(--err);
+  border-color: var(--err);
+}

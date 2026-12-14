@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
+import { LibraryPage } from "./pages/LibraryPage";
 import { CataloguePage } from "./pages/CataloguePage";
 import { TitlePage } from "./pages/TitlePage";
 import "./styles.css";
@@ -27,6 +28,7 @@ function Header() {
       <nav>
         {user ? (
           <>
+            <a href="#/library">My library</a>
             <span className="muted">{user.displayName}</span>
             <button onClick={() => void logout()}>Log out</button>
           </>
@@ -48,6 +50,7 @@ function Routes() {
   if (loading) return <p aria-busy="true">Loading…</p>;
   if (path === "/login") return <AuthPage mode="login" />;
   if (path === "/register") return <AuthPage mode="register" />;
+  if (path === "/library") return <LibraryPage />;
   const m = /^\/title\/([^/]+)$/.exec(path);
   if (m) return <TitlePage id={m[1]!} />;
   return <CataloguePage hash={hash} />;

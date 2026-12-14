@@ -98,3 +98,38 @@ export interface TitleDetail {
   }[];
   sources: { source: string; url: string | null; lastSyncedAt: string | null }[];
 }
+
+export const LIBRARY_STATUSES = [
+  "READING",
+  "PLAN_TO_READ",
+  "ON_HOLD",
+  "COMPLETED",
+  "DROPPED",
+] as const;
+export type LibraryStatus = (typeof LIBRARY_STATUSES)[number];
+export const STATUS_LABEL: Record<LibraryStatus, string> = {
+  READING: "Reading",
+  PLAN_TO_READ: "Plan to read",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
+  DROPPED: "Dropped",
+};
+
+export interface LibraryEntry {
+  titleId: string;
+  mainTitle: string;
+  formatType: string;
+  publicationStatus: string;
+  coverUrl: string | null;
+  status: LibraryStatus;
+  lastReadChapterLabel: string | null;
+  lastReadChapterSortValue: number | null;
+  isFavourite: boolean;
+}
+
+export interface LibraryList {
+  page: number;
+  total: number;
+  totalPages: number;
+  results: LibraryEntry[];
+}
