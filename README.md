@@ -1,0 +1,26 @@
+# Akashic Records
+
+Multi-user manhwa discovery, library and progress tracking, with a Story Finder (Phase 2). Master plan: [plan.md](plan.md). Tagline: "Every story has a place."
+
+## Layout
+
+- `apps/web` React + Vite
+- `apps/api` Express + Prisma
+- `packages/shared` shared types and logic
+- `docs/` architecture, database, data sources, backups
+
+## Setup
+
+```powershell
+npm install
+copy .env.example .env   # then fill in values
+npm test
+npm run dev:api
+npm run dev:web
+```
+
+Requires Node 22+ and PostgreSQL (with pgvector for Phase 2). Apply migrations with `npm run prisma:deploy -w @akashic/api`.
+
+## Status
+
+Phase 0 docs and Phase 1A foundation done. Auth, catalogue and library follow the order in plan.md. Not a chapter reader; no chapter content is hosted.
