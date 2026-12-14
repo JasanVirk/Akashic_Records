@@ -1,0 +1,100 @@
+// Thin API client. The CSRF token lives in memory only (recoverable from /api/auth/me).
+let csrfToken: string | null = null;
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function setCsrf(token: string | null) {
+  csrfToken = token;
+}
+
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const method = init.method ?? "GET";
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    credentials: "include",
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { code?: string; message?: string };
+  };
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      data.error?.code ?? "ERROR",
+      data.error?.message ?? "Request failed",
+    );
+  }
+  return data as T;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+}
+
+export interface TitleCard {
+  id: string;
+  mainTitle: string;
+  formatType: string;
+  publicationStatus: string;
+  genres: string[];
+  coverUrl: string | null;
+}
+
+export interface TitleList {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  results: TitleCard[];
+}
+
+export interface TitleDetail {
+  id: string;
+  mainTitle: string;
+  originalTitle: string | null;
+  synopsis: string | null;
+  storyDescription: string | null;
+  formatType: string;
+  publicationStatus: string;
+  coverUrl: string | null;
+  coverSource: string | null;
+  alternativeTitles: { name: string; language: string | null }[];
+  creators: { name: string; role: string }[];
+  genres: string[];
+  subgenres: { name: string; genre: string }[];
+  themes: string[];
+  providerScores: {
+    provider: string;
+    source: string;
+    score: number | null;
+    scoreCount: number | null;
+    reportedChapterCount: number | null;
+    retrievedAt: string;
+  }[];
+  chapterAvailability: {
+    source: string;
+    language: string;
+    indexedChapterCount: number | null;
+    latestIndexedChapterLabel: string | null;
+    retrievedAt: string;
+  }[];
+  sources: { source: string; url: string | null; lastSyncedAt: string | null }[];
+}
