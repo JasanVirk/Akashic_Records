@@ -12,7 +12,7 @@ Terms were reviewed on **2026-12-14** (see "Verification notes"). Re-check befor
 | Headers           | `User-Agent` **required and not spoofed**. A `Via` header is **not allowed**.                                                                                  | Identifiable UA from `PROVIDER_USER_AGENT`; no proxies adding `Via`.                                 |
 | Rate limit        | About **5 requests/second per IP**, global. HTTP 429 when exceeded; continuing while 429 triggers a temporary **403 IP ban**, then silent drops.               | Client spaces requests (4/s max), backs off on 429 (honours `Retry-After`), **never retries a 403**. |
 | Abusive patterns  | Doing many requests where one would do gets throttled.                                                                                                         | Targeted imports only; `includes[]` expansion instead of per-item calls.                             |
-| CORS / hotlinking | No CORS for other sites; **images hotlinked from their domains return a wrong image; you MUST proxy**.                                                         | Only the backend calls the API. **Cover display is an open owner decision (below).**                 |
+| CORS / hotlinking | No CORS for other sites; **images hotlinked from their domains return a wrong image; you MUST proxy**.                                                         | Only the backend calls the API. **Covers go through our proxy (see Cover-source policy).**           |
 | Covers            | `https://uploads.mangadex.org/covers/{mangaId}/{fileName}` (+ `.256.jpg` / `.512.jpg` thumbnails).                                                             | We store a provider reference (`mangadex:{mangaId}/{fileName}`), not a hotlink URL.                  |
 | Statistics        | `GET /statistics/manga/{id}` gives `rating.average`, `rating.bayesian` (1–10) and `follows`. No vote count is documented.                                      | Store average as the MangaDex score; `scoreCount` stays empty.                                       |
 | Search            | `GET /manga` with `title`, `originalLanguage[]`, `includes[]`, `contentRating[]`, `limit`/`offset`; sensitive content hidden by default.                       | `originalLanguage[]=ko`, content rating limited to `safe`/`suggestive`.                              |
@@ -34,9 +34,19 @@ MangaDex chapter counts mean "indexed on MangaDex", never official release count
 
 ## Open owner decisions (not assumed)
 
-1. **Covers.** MangaDex blocks hotlinking and says clients must proxy images. Options: (a) a small backend cover proxy with caching limits, (b) show no covers until MangaDex confirms an approved approach, (c) ask MangaDex support. Until decided, covers are stored as references only and nothing is proxied.
+1. ~~Covers~~ — **decided by the owner**; see "Cover-source policy" below.
 2. **MAL combined with MangaDex.** The MAL agreement may restrict mixing its data with other services. Safer options: keep MAL data strictly separate and labelled (score and chapter count only), or ask MAL support for written confirmation before using MAL data at all. Until decided, the MAL adapter is built and tested but **not enabled** unless `MAL_CLIENT_ID` is configured.
 3. **MAL registration** is the owner's action (agreement requires the owner to accept it).
+
+## Cover-source policy (owner decision)
+
+- **MangaDex covers only**, served through our Express proxy: `GET /api/covers/:titleId?size=256|512` (256 for catalogue cards, 512 for detail pages; default 256). The React app never hotlinks MangaDex.
+- **No client-supplied URLs.** The client sends a title id and a size. The upstream URL is built from the title's stored MangaDex external id plus a validated cover filename taken from the stored `mangadex:{id}/{fileName}` reference, which must match the title's own MangaDex mapping. The built URL is re-checked to be `https://uploads.mangadex.org/covers/...`. Redirects are not followed. This prevents SSRF and an open proxy.
+- **Streamed, not mirrored.** Bytes are held in memory only for the request (bounded: 2 MB, 8 s timeout) and sent to the client. Nothing is written to disk or kept in a server cache. Responses carry `Cache-Control: no-store`; short-lived caching (server or browser) will be added only after MangaDex's rules on it are verified.
+- **Placeholder.** Unknown title, no cover, invalid reference, missing image, upstream error, timeout or oversized response all return a locally generated SVG placeholder (HTTP 200, `X-Cover-Fallback: <reason>`), never an upstream body.
+- **Not proxied:** chapter pages and chapter images. The proxy has no route for them.
+- **MAL covers:** not displayed and not handled here. They stay out until MAL's API licence and image-use conditions are reviewed.
+- **Attribution:** the catalogue UI (Phase 1D) must show the source of each cover and metadata ("MangaDex") alongside labelled provider scores. MangaDex must be credited, with no ads or paid services (see above).
 
 ## Verification notes
 
