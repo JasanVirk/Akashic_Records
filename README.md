@@ -19,7 +19,7 @@ npm run dev:api
 npm run dev:web
 ```
 
-Requires Node 22+ and Docker. Start the database with `docker compose up -d` (pgvector/Postgres 16), then `npm run prisma:deploy -w @akashic/api`. The copy of `.env.example` already matches the compose credentials except for placeholders.
+Requires Node 22+ and Docker. Start the database with `docker compose up -d` (pgvector/Postgres 16), then `npm run prisma:deploy -w @akashic/api`. Set `DATABASE_URL` in `.env` to the credentials in `docker-compose.yml` (local dev values only).
 
 ## Status
 
