@@ -20,7 +20,7 @@ TypeScript everywhere. React + Vite (`apps/web`), Express (`apps/api`), PostgreS
 - Cookie: `httpOnly`, `Secure` in production, `SameSite=Lax`.
 - **Session rotation:** a new session id/token is issued on login (and any old one for that browser is deleted).
 - **Server-side logout invalidation:** logout deletes the session row; the old cookie is useless immediately. Expired sessions are purged.
-- **CSRF:** per-session CSRF token returned by `/api/auth/me`/login and required in an `X-CSRF-Token` header on every state-changing request; strict CORS origin (no wildcard with credentials).
+- **CSRF:** CSRF token derived as HMAC(SESSION_SECRET, session token) (so it is bound to the session and recoverable via `/api/auth/me` without storing the raw value), returned on login/register, and required in an `X-CSRF-Token` header on every state-changing authenticated request; strict CORS origin (no wildcard with credentials).
 - **Ownership:** the user id always comes from the session, never from the request body/path. Library queries are always scoped by `userId`; accessing another user's entry returns 404. Admin routes require `role = ADMIN`.
 - Passwords hashed with argon2id. Auth endpoints are rate limited.
 
@@ -43,3 +43,7 @@ The schema supports many-to-many genres, subgenres and story themes, alternative
 ## Migrations and backups
 
 Migrations are version controlled in `apps/api/prisma/migrations`. Apply with `prisma migrate deploy` (never `db push`) outside local dev. A backup procedure is documented in [`backup.md`](backup.md) and must be exercised (including a test restore) before any deployment.
+
+## Testing database
+
+Integration tests run against a separate `akashic_test` database (never the dev DB). Create it once with `docker exec akashic-db psql -U akashic -d postgres -c "CREATE DATABASE akashic_test;"`, then apply migrations with `DATABASE_URL` pointing at it. Override the URL with `TEST_DATABASE_URL`.

@@ -23,4 +23,4 @@ Requires Node 22+ and Docker. Start the database with `docker compose up -d` (pg
 
 ## Status
 
-Phase 0 docs and Phase 1A foundation done. Auth, catalogue and library follow the order in plan.md. Not a chapter reader; no chapter content is hosted.
+Phase 0 docs, Phase 1A foundation and Phase 1B auth/profile done. Auth, catalogue and library follow the order in plan.md. Not a chapter reader; no chapter content is hosted.
