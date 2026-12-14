@@ -1,0 +1,21 @@
+# Local development database only. Credentials here are throwaway dev values.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: akashic-db
+    environment:
+      POSTGRES_USER: akashic
+      POSTGRES_PASSWORD: akashic_dev_password
+      POSTGRES_DB: akashic_records
+    ports:
+      - "5432:5432"
+    volumes:
+      - akashic_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U akashic -d akashic_records"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  akashic_pgdata:
