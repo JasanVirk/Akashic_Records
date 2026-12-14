@@ -333,6 +333,11 @@ model TitleFieldState {
   verifiedByUserId String? @map("verified_by_user_id")
   verifiedAt DateTime? @map("verified_at")
   note      String?
+  // When a sync disagrees with a MANUALLY_VERIFIED field, the verified value is kept and the
+  // provider's differing value is recorded here for admin reconciliation.
+  conflictValue    Json?     @map("conflict_value")
+  conflictProvider Provider? @map("conflict_provider")
+  conflictAt       DateTime? @map("conflict_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
   title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)

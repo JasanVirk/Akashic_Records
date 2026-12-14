@@ -7,10 +7,12 @@ import { loadSession } from "./auth/middleware.js";
 import { config } from "./config.js";
 import { errorHandler } from "./errors.js";
 import { authRouter, type AuthRouteOptions } from "./routes/auth.js";
+import { adminProvidersRouter, type ProviderAdapters } from "./routes/adminProviders.js";
 import { usersRouter } from "./routes/users.js";
 
 export interface AppOptions extends AuthRouteOptions {
   prisma: PrismaClient;
+  providers?: ProviderAdapters;
 }
 
 export function createApp(opts: AppOptions) {
@@ -30,6 +32,7 @@ export function createApp(opts: AppOptions) {
   app.use("/api", loadSession(prisma));
   app.use("/api/auth", authRouter(prisma, opts));
   app.use("/api/users", usersRouter(prisma));
+  app.use("/api/admin/providers", adminProvidersRouter(prisma, opts.providers ?? {}));
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });

@@ -2,15 +2,50 @@
 
 Providers approved for research: **MangaDex API** and **MyAnimeList API v2** only (plan §3). ComicK is research-only; AniList is excluded.
 
-| Provider    | Status                      | Terms re-verified at implementation?                                             |
-| ----------- | --------------------------- | -------------------------------------------------------------------------------- |
-| MangaDex    | Approved, adapter not built | **No** — must check docs, rate limits, attribution and cover rules before coding |
-| MyAnimeList | Approved, adapter not built | **No** — requires API app registration and terms review                          |
+Terms were reviewed on **2026-12-14** (see "Verification notes"). Re-check before any release; they can change.
+
+## MangaDex (verified from the public docs repo `mangadex-pub/mangadex-api-docs`)
+
+| Topic             | Finding                                                                                                                                                        | How we comply                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Acceptable use    | Free for projects that (1) **credit MangaDex**, (2) credit scanlation groups if chapters are readable, (3) **run no ads or paid services**. Donations allowed. | Credit shown wherever MangaDex data appears. No ads/paid features. We never offer chapter reading.   |
+| Headers           | `User-Agent` **required and not spoofed**. A `Via` header is **not allowed**.                                                                                  | Identifiable UA from `PROVIDER_USER_AGENT`; no proxies adding `Via`.                                 |
+| Rate limit        | About **5 requests/second per IP**, global. HTTP 429 when exceeded; continuing while 429 triggers a temporary **403 IP ban**, then silent drops.               | Client spaces requests (4/s max), backs off on 429 (honours `Retry-After`), **never retries a 403**. |
+| Abusive patterns  | Doing many requests where one would do gets throttled.                                                                                                         | Targeted imports only; `includes[]` expansion instead of per-item calls.                             |
+| CORS / hotlinking | No CORS for other sites; **images hotlinked from their domains return a wrong image; you MUST proxy**.                                                         | Only the backend calls the API. **Cover display is an open owner decision (below).**                 |
+| Covers            | `https://uploads.mangadex.org/covers/{mangaId}/{fileName}` (+ `.256.jpg` / `.512.jpg` thumbnails).                                                             | We store a provider reference (`mangadex:{mangaId}/{fileName}`), not a hotlink URL.                  |
+| Statistics        | `GET /statistics/manga/{id}` gives `rating.average`, `rating.bayesian` (1–10) and `follows`. No vote count is documented.                                      | Store average as the MangaDex score; `scoreCount` stays empty.                                       |
+| Search            | `GET /manga` with `title`, `originalLanguage[]`, `includes[]`, `contentRating[]`, `limit`/`offset`; sensitive content hidden by default.                       | `originalLanguage[]=ko`, content rating limited to `safe`/`suggestive`.                              |
+
+MangaDex chapter counts mean "indexed on MangaDex", never official release counts.
+
+## MyAnimeList API v2 (verified from the API reference and the API License and Developer Agreement, last modified 2019-08-08)
+
+| Topic              | Finding                                                                                                                                                                                                                   | How we comply                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Auth for catalogue | `X-MAL-CLIENT-ID` header works when no user login is needed. A Client ID must be obtained through registration, must not be shared, and can be revoked.                                                                   | `MAL_CLIENT_ID` in backend env only. **Needs registration by the owner.**                       |
+| Endpoints          | `GET /v2/manga?q=&limit<=100&fields=`, `GET /v2/manga/{id}?fields=` (fields include alternative_titles, synopsis, mean, num_scoring_users, genres, status, num_chapters, authors{...}, start_date, end_date, media_type). | Request only needed fields.                                                                     |
+| Rate limits        | Not published. Agreement says no "unreasonable burden"; 403 means DoS detected.                                                                                                                                           | Conservative 1 request/second, bounded backoff, no retry on 403.                                |
+| Scraping           | **Forbidden**; content only through the API.                                                                                                                                                                              | API only.                                                                                       |
+| Commercial use     | Commercial apps need written authorization. Non-commercial (free, personal/open-source) is allowed.                                                                                                                       | This project is non-commercial. Any monetisation needs MAL's written permission.                |
+| Content handling   | Must not **alter** MAL content or API data without written authorization; delete/modify MAL content within 24h on request; no storing MAL users' personal data/posts.                                                     | Raw provider values stored unmodified per provider; we only store catalogue data, no user data. |
+| Review/attribution | Must notify MAL at release and allow review; use MAL marks only to attribute.                                                                                                                                             | Release checklist item. Attribute "MyAnimeList" wherever MAL data appears.                      |
+| Combining services | §3(a)(vii) forbids combining the API with other services "not expressly authorized by Company in writing". Wording is broad.                                                                                              | **Open owner decision (below).**                                                                |
+
+## Open owner decisions (not assumed)
+
+1. **Covers.** MangaDex blocks hotlinking and says clients must proxy images. Options: (a) a small backend cover proxy with caching limits, (b) show no covers until MangaDex confirms an approved approach, (c) ask MangaDex support. Until decided, covers are stored as references only and nothing is proxied.
+2. **MAL combined with MangaDex.** The MAL agreement may restrict mixing its data with other services. Safer options: keep MAL data strictly separate and labelled (score and chapter count only), or ask MAL support for written confirmation before using MAL data at all. Until decided, the MAL adapter is built and tested but **not enabled** unless `MAL_CLIENT_ID` is configured.
+3. **MAL registration** is the owner's action (agreement requires the owner to accept it).
+
+## Verification notes
+
+- `api.mangadex.org` dropped every connection from this machine (ECONNRESET), so the **live response shapes were not verified**. The MangaDex parser follows the documented concepts (reference expansion, tags with groups, language maps) and is deliberately lenient. **Run `npm run provider:smoke` (when added) from a working network before relying on it.**
+- MAL response shapes follow the reference's requested field list; no response samples are published, so the parser is lenient there too.
 
 ## Rules in force
 
-- No scraping, no chapter images/text, no bulk mirroring; targeted imports only.
+- No scraping, no chapter images/text, no bulk mirroring; targeted, admin-triggered imports only.
 - Each provider's scores/counts are stored and shown separately and labelled by source; never averaged.
-- MangaDex chapter counts are "indexed on MangaDex", not official release counts.
 - Sync rules and the manual-verification reconciliation rule: see [architecture.md](architecture.md).
-- Secrets (MAL client secret) stay on the backend in environment variables.
+- Secrets (MAL client id/secret) stay on the backend in environment variables.

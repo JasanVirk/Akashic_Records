@@ -33,7 +33,9 @@ TypeScript everywhere. React + Vite (`apps/web`), Express (`apps/api`), PostgreS
 - Respect documented rate limits; identifiable User-Agent; HTTP 429 handled with bounded exponential backoff (honouring `Retry-After`).
 - Cache only where the provider's terms permit; refresh conservatively and only fields that can go stale. No bulk mirroring; targeted imports only.
 - `ExternalTitleMapping.lastSyncedAt` records the last **successful** sync; `lastAttemptAt` records attempts. A failed sync never erases prior data.
-- **Reconciliation rule:** `TitleFieldState` tracks per-field status. A field with status `MANUALLY_VERIFIED` is never overwritten by a sync. The incoming provider value is stored in provider-specific tables and the field is flagged `DISPUTED` for admin review. Overwriting a verified field requires an explicit admin action.
+- **Reconciliation rule:** `TitleFieldState` tracks per-field provenance. A field with status `MANUALLY_VERIFIED` is never overwritten by a sync. The differing provider value is stored in `conflictValue`/`conflictProvider`/`conflictAt` on that field state for admin reconciliation, and the verified status is kept. Overwriting a verified field requires an explicit admin action. For unverified fields the first source wins: a later provider only fills empty fields. `UNKNOWN` format/status never overwrites known data.
+- **No automatic merging:** importing a provider record whose title or aliases match an existing title returns `AMBIGUOUS`; an admin must choose `linkToTitleId` (attach to that title) or `createNew`. Only one mapping per provider per title.
+- A failed sync only updates `lastAttemptAt`; data, `lastSyncedAt` and user libraries are untouched.
 - Provider values (scores, counts) are stored per provider and never merged or averaged.
 
 ## Story Finder foundation (Phase 1 schema only)
