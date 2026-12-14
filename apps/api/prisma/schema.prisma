@@ -1,0 +1,389 @@
+// Akashic Records — Phase 1 schema (conceptual model: plan.md section 8).
+// Vector/embedding columns are intentionally NOT here: they arrive in Phase 2.
+// Title.storyDescription + storyQuality are the Phase 1 foundation for Story Finder.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum LibraryVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum LibraryStatus {
+  READING
+  COMPLETED
+  PLAN_TO_READ
+  ON_HOLD
+  DROPPED
+}
+
+enum FormatType {
+  MANHWA
+  WEBTOON
+  MANGA
+  MANHUA
+  OTHER
+  UNKNOWN
+}
+
+enum PublicationStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  CANCELLED
+  UNKNOWN
+}
+
+enum Provider {
+  MANGADEX
+  MYANIMELIST
+}
+
+enum DataStatus {
+  CURRENT
+  STALE
+  UNAVAILABLE
+  DISPUTED
+  MANUALLY_VERIFIED
+}
+
+enum CreatorRole {
+  AUTHOR
+  ARTIST
+  OTHER
+}
+
+enum StoryQuality {
+  MISSING        // no synopsis / story data
+  PROVIDER       // taken from provider synopsis, unreviewed
+  INFERRED       // tags/description inferred, needs review
+  VERIFIED       // reviewed by an admin
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SuggestionType {
+  MISSING_TITLE
+  METADATA_CORRECTION
+}
+
+model User {
+  id                String            @id @default(uuid())
+  email             String            @unique
+  passwordHash      String            @map("password_hash")
+  displayName       String            @map("display_name")
+  avatarReference   String?           @map("avatar_reference")
+  role              UserRole          @default(USER)
+  libraryVisibility LibraryVisibility @default(PRIVATE) @map("library_visibility")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  sessions     Session[]
+  library      UserLibraryEntry[]
+  suggestions  TitleSuggestion[]  @relation("SubmittedBy")
+  reviewed     TitleSuggestion[]  @relation("ReviewedBy")
+
+  @@map("users")
+}
+
+// Server-side sessions. Only a hash of the session token is stored.
+// Rotated on login; deleted on logout (server-side invalidation).
+model Session {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  tokenHash     String   @unique @map("token_hash")
+  csrfTokenHash String   @map("csrf_token_hash")
+  createdAt     DateTime @default(now()) @map("created_at")
+  lastUsedAt    DateTime @default(now()) @map("last_used_at")
+  expiresAt     DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Title {
+  id                   String            @id @default(uuid())
+  mainTitle            String            @map("main_title")
+  originalTitle        String?           @map("original_title")
+  synopsis             String?
+  coverReference       String?           @map("cover_reference")
+  originLanguage       String?           @map("origin_language")
+  originCountry        String?           @map("origin_country")
+  formatType           FormatType        @default(UNKNOWN) @map("format_type")
+  publicationStatus    PublicationStatus @default(UNKNOWN) @map("publication_status")
+  publicationStartDate DateTime?         @map("publication_start_date")
+  publicationEndDate   DateTime?         @map("publication_end_date")
+
+  // Phase 2 foundation: one story description per title, with a quality flag.
+  storyDescription String?      @map("story_description")
+  storyQuality     StoryQuality @default(MISSING) @map("story_quality")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  alternativeTitles AlternativeTitle[]
+  creators          TitleCreator[]
+  genres            TitleGenre[]
+  subgenres         TitleSubgenre[]
+  storyThemes       TitleStoryTheme[]
+  mappings          ExternalTitleMapping[]
+  providerData      ProviderTitleData[]
+  availability      ChapterAvailability[]
+  fieldStates       TitleFieldState[]
+  libraryEntries    UserLibraryEntry[]
+  suggestions       TitleSuggestion[]
+
+  @@index([mainTitle])
+  @@index([originLanguage])
+  @@index([formatType])
+  @@index([publicationStatus])
+  @@map("titles")
+}
+
+model AlternativeTitle {
+  id       String   @id @default(uuid())
+  titleId  String   @map("title_id")
+  name     String
+  language String?
+  provider Provider?
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([titleId, name, language])
+  @@index([name])
+  @@map("alternative_titles")
+}
+
+model Creator {
+  id   String @id @default(uuid())
+  name String
+
+  titles TitleCreator[]
+
+  @@index([name])
+  @@map("creators")
+}
+
+model TitleCreator {
+  titleId   String      @map("title_id")
+  creatorId String      @map("creator_id")
+  role      CreatorRole
+
+  title   Title   @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, creatorId, role])
+  @@map("title_creators")
+}
+
+model Genre {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+
+  titles    TitleGenre[]
+  subgenres Subgenre[]
+
+  @@map("genres")
+}
+
+model TitleGenre {
+  titleId String @map("title_id")
+  genreId String @map("genre_id")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, genreId])
+  @@index([genreId])
+  @@map("title_genres")
+}
+
+model Subgenre {
+  id      String @id @default(uuid())
+  genreId String @map("genre_id")
+  name    String
+
+  genre  Genre           @relation(fields: [genreId], references: [id], onDelete: Cascade)
+  titles TitleSubgenre[]
+
+  @@unique([genreId, name])
+  @@map("subgenres")
+}
+
+model TitleSubgenre {
+  titleId    String @map("title_id")
+  subgenreId String @map("subgenre_id")
+
+  title    Title    @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  subgenre Subgenre @relation(fields: [subgenreId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, subgenreId])
+  @@index([subgenreId])
+  @@map("title_subgenres")
+}
+
+model StoryTheme {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  parentId    String? @map("parent_id")
+
+  parent   StoryTheme?  @relation("ThemeHierarchy", fields: [parentId], references: [id])
+  children StoryTheme[] @relation("ThemeHierarchy")
+  titles   TitleStoryTheme[]
+
+  @@map("story_themes")
+}
+
+model TitleStoryTheme {
+  titleId      String       @map("title_id")
+  storyThemeId String       @map("story_theme_id")
+  quality      StoryQuality @default(PROVIDER)
+  provider     Provider?
+
+  title      Title      @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  storyTheme StoryTheme @relation(fields: [storyThemeId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, storyThemeId])
+  @@index([storyThemeId])
+  @@map("title_story_themes")
+}
+
+model ExternalTitleMapping {
+  id          String   @id @default(uuid())
+  titleId     String   @map("title_id")
+  provider    Provider
+  externalId  String   @map("external_id")
+  externalUrl String?  @map("external_url")
+  lastSyncedAt DateTime? @map("last_synced_at") // last SUCCESSFUL sync only
+  lastAttemptAt DateTime? @map("last_attempt_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, externalId])
+  @@unique([titleId, provider])
+  @@map("external_title_mappings")
+}
+
+// Provider-reported values, kept per provider; never merged/averaged.
+model ProviderTitleData {
+  id                   String     @id @default(uuid())
+  titleId              String     @map("title_id")
+  provider             Provider
+  score                Decimal?   @db.Decimal(5, 2)
+  scoreCount           Int?       @map("score_count")
+  reportedChapterCount Int?       @map("reported_chapter_count")
+  reportedStatus       String?    @map("reported_status")
+  status               DataStatus @default(CURRENT)
+  retrievedAt          DateTime   @map("retrieved_at")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([titleId, provider])
+  @@map("provider_title_data")
+}
+
+// What the SOURCE indexed, not official release counts.
+model ChapterAvailability {
+  id                       String   @id @default(uuid())
+  titleId                  String   @map("title_id")
+  provider                 Provider
+  language                 String
+  indexedChapterCount      Int?     @map("indexed_chapter_count")
+  latestIndexedChapterLabel String? @map("latest_indexed_chapter_label")
+  retrievedAt              DateTime @map("retrieved_at")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([titleId, provider, language])
+  @@map("chapter_availability")
+}
+
+// Per-field provenance + reconciliation state.
+// Rule: a sync NEVER overwrites a field whose state is MANUALLY_VERIFIED.
+// The incoming provider value is recorded in ProviderTitleData / flagged DISPUTED
+// and surfaced for admin reconciliation instead.
+model TitleFieldState {
+  id        String     @id @default(uuid())
+  titleId   String     @map("title_id")
+  fieldName String     @map("field_name")
+  provider  Provider?
+  status    DataStatus @default(CURRENT)
+  verifiedByUserId String? @map("verified_by_user_id")
+  verifiedAt DateTime? @map("verified_at")
+  note      String?
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([titleId, fieldName])
+  @@map("title_field_states")
+}
+
+model UserLibraryEntry {
+  id      String        @id @default(uuid())
+  userId  String        @map("user_id")
+  titleId String        @map("title_id")
+  status  LibraryStatus
+
+  // Preserve the label exactly as entered ("12.5", "Side Story 3").
+  lastReadChapterLabel     String?  @map("last_read_chapter_label")
+  // Optional, only when the label is safely numeric. Never required.
+  lastReadChapterSortValue Decimal? @map("last_read_chapter_sort_value") @db.Decimal(10, 3)
+  startedAt                DateTime? @map("started_at")
+  completedAt              DateTime? @map("completed_at")
+  lastProgressUpdatedAt    DateTime? @map("last_progress_updated_at")
+  isFavourite              Boolean  @default(false) @map("is_favourite")
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, titleId])
+  @@index([userId, status])
+  @@index([userId, lastProgressUpdatedAt])
+  @@map("user_library_entries")
+}
+
+model TitleSuggestion {
+  id                String         @id @default(uuid())
+  type              SuggestionType
+  submittedByUserId String         @map("submitted_by_user_id")
+  titleId           String?        @map("title_id")
+  suggestedData     Json           @map("suggested_data")
+  reason            String?
+  reviewStatus      ReviewStatus   @default(PENDING) @map("review_status")
+  reviewedByUserId  String?        @map("reviewed_by_user_id")
+  reviewedAt        DateTime?      @map("reviewed_at")
+  decisionReason    String?        @map("decision_reason")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  submittedBy User   @relation("SubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  reviewedBy  User?  @relation("ReviewedBy", fields: [reviewedByUserId], references: [id])
+  title       Title? @relation(fields: [titleId], references: [id], onDelete: SetNull)
+
+  @@index([reviewStatus])
+  @@map("title_suggestions")
+}
