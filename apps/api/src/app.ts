@@ -11,6 +11,7 @@ import { adminProvidersRouter, type ProviderAdapters } from "./routes/adminProvi
 import { coversRouter, type CoverOptions } from "./routes/covers.js";
 import { insightsRouter } from "./routes/insights.js";
 import { libraryRouter } from "./routes/library.js";
+import { adminSuggestionsRouter, suggestionsRouter } from "./routes/suggestions.js";
 import { titlesRouter } from "./routes/titles.js";
 import { usersRouter } from "./routes/users.js";
 
@@ -39,6 +40,8 @@ export function createApp(opts: AppOptions) {
   app.use("/api/users", usersRouter(prisma));
   app.use("/api/library", libraryRouter(prisma));
   app.use("/api/insights", insightsRouter(prisma));
+  app.use("/api/title-suggestions", suggestionsRouter(prisma));
+  app.use("/api/admin/title-suggestions", adminSuggestionsRouter(prisma));
   app.use("/api", titlesRouter(prisma));
   app.use("/api/covers", coversRouter(prisma, opts.covers));
   app.use("/api/admin/providers", adminProvidersRouter(prisma, opts.providers ?? {}));

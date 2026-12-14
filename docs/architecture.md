@@ -36,6 +36,13 @@ TypeScript everywhere. React + Vite (`apps/web`), Express (`apps/api`), PostgreS
 - No provider scores are used. Candidates are capped at 500 per request; this is a simple tag-overlap ranking, not Story Finder (Phase 2).
 - Stats are plain counts (by status, by format, favourites, top genres, entries with a saved chapter). There is deliberately no "chapters read" total, because progress is a free-form label.
 
+## Suggestions and moderation (Phase 1G)
+
+- Users (logged in, CSRF-protected) send `POST /api/title-suggestions`: either a **missing title** (name, optional alternative names, format, synopsis) or a **metadata correction** (one field of an existing title: main title, original title, synopsis, format or status). Input is strictly validated; the submitter is always the session user; at most 10 suggestions may be pending per user. `GET /api/title-suggestions/mine` shows only the caller's own.
+- A suggestion never changes the catalogue by itself. Admins (`ADMIN` role only) list pending items at `GET /api/admin/title-suggestions` (submitter display name only, never email) and decide with `PATCH /api/admin/title-suggestions/:id`.
+- **Approve** applies the change in one transaction, optionally with admin-edited `correctedData`; the original and the applied values are both kept on the record. Applied fields are marked `MANUALLY_VERIFIED` (so provider syncs cannot overwrite them; a differing provider value is stored as a conflict). A missing title whose name matches an existing title is refused with the matches listed unless the admin confirms `createNew`. **Reject** changes nothing and can carry a note shown to the submitter.
+- Each suggestion can be reviewed once (a second review returns 409). Moderation is limited to this submit-and-review queue; there are no comments, voting or community moderation (Phase 1 non-goal).
+
 ## Provider synchronization rules
 
 - Respect documented rate limits; identifiable User-Agent; HTTP 429 handled with bounded exponential backoff (honouring `Retry-After`).

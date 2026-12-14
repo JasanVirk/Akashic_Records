@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type TitleDetail } from "../api";
 import { LibraryControls } from "./LibraryControls";
+import { CorrectionForm } from "./SuggestPages";
 
 const date = (s: string) => new Date(s).toLocaleDateString();
 
@@ -85,6 +86,7 @@ export function TitlePage({ id }: { id: string }) {
       </div>
 
       <LibraryControls titleId={t.id} />
+      <CorrectionForm titleId={t.id} />
 
       {t.synopsis && (
         <section>

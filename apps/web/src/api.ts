@@ -152,3 +152,27 @@ export interface LibraryStats {
   withProgress: number;
   topGenres: { name: string; count: number }[];
 }
+
+export interface Suggestion {
+  id: string;
+  type: "MISSING_TITLE" | "METADATA_CORRECTION";
+  titleId: string | null;
+  suggestedData: Record<string, unknown>;
+  reason: string | null;
+  reviewStatus: "PENDING" | "APPROVED" | "REJECTED";
+  decisionReason: string | null;
+  createdAt: string;
+}
+
+export interface AdminSuggestion extends Suggestion {
+  submittedBy: { id: string; displayName: string };
+  title: { id: string; mainTitle: string } | null;
+}
+
+export const CORRECTABLE_FIELDS = [
+  ["mainTitle", "Main title"],
+  ["originalTitle", "Original title"],
+  ["synopsis", "Synopsis"],
+  ["formatType", "Format"],
+  ["publicationStatus", "Publication status"],
+] as const;
