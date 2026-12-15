@@ -7,3 +7,5 @@ backups/
 *.log
 coverage/
 .npm-cache/
+test-results/
+playwright-report/
