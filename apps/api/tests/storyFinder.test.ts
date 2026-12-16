@@ -324,3 +324,28 @@ describe("rate limiting and filters endpoint", () => {
     expect(res.body.formats).not.toContain("UNKNOWN");
   });
 });
+
+describe("strong matches need real corroboration", () => {
+  // A stand-in embedder that makes every query look identical to Tower of Ash (similarity 1.0), so
+  // only the corroboration rule decides between STRONG and POSSIBLE.
+  const lookalike = async () => {
+    const rep = (await prisma.title.findUniqueOrThrow({ where: { id: ids["Tower of Ash"]! } }))
+      .storyRepresentation!;
+    const e: Embedder = { model: embedder.model, embed: async (t) => t.map(() => []) };
+    const [vec] = await embedder.embed([rep]);
+    e.embed = async (t) => t.map(() => vec!);
+    return makeApp({ storyFinder: { embedder: e, thresholds } });
+  };
+
+  it("does not call a match strong on a single coincidental shared word", async () => {
+    const res = await search({ description: "porter" }, await lookalike());
+    const top = find(res, "Tower of Ash");
+    expect(top.similarity).toBe(1);
+    expect(top.confidence).toBe("POSSIBLE");
+  });
+
+  it("does call it strong with two shared words and high similarity", async () => {
+    const res = await search({ description: "porter guild" }, await lookalike());
+    expect(find(res, "Tower of Ash").confidence).toBe("STRONG");
+  });
+});

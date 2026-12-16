@@ -15,7 +15,7 @@ A dedicated page (`#/story-finder`) where a user describes a half-remembered sto
 
 - **One representation and one embedding per title** (`titles.story_representation`, `titles.embedding vector(384)`). No chunking.
 - **Representation** (`src/storyFinder/representation.ts`) is built only from stored data: genres, subgenres, story themes, and the story text (an admin-reviewed `storyDescription` wins over the provider synopsis). **The title's name is not included**, so no plot is inferred from a name and searches do not just match titles. A title with tags but no synopsis is still represented by its tags and flagged as limited data. A title with neither has no representation and is not searchable.
-- **Embedding model:** `Xenova/all-MiniLM-L6-v2` (384 dimensions), run locally inside the API through `@huggingface/transformers`. Chosen for no per-call cost, no API key, and no synopsis data leaving the machine. The first use downloads the model files once (about 25 MB) and caches them. Embedding cost is therefore zero; the cost is CPU time and memory on the server.
+- **Embedding model:** `Xenova/all-MiniLM-L6-v2` (384 dimensions), run locally inside the API through `@huggingface/transformers`. Chosen for no per-call cost, no API key, and no synopsis data leaving the machine. The first use downloads the model files once (**about 87 MB on disk**, measured) into `node_modules/@huggingface/transformers/.cache`, so a fresh install downloads them again. Embedding cost is therefore zero; the cost is CPU time and memory on the server.
 - **Hybrid retrieval** (`src/storyFinder/search.ts`):
   1. Optional structured filters restrict candidates (hard filters). Within a group (genres, subgenres, story elements) any selected value matches; every group used must match. Format and status are exact.
   2. Semantic: cosine similarity between the description and title embeddings (pgvector, HNSW index), top 50.
@@ -55,7 +55,25 @@ The automated tests use a deterministic word-hashing stand-in for the model. The
 ## Costs and latency
 
 - Embedding cost: none (local model). Query cost: one embedding plus two indexed queries.
-- Measured numbers: _pending_ (needs the model downloaded and real titles). `story:index` and `story:eval` print them.
+- See "Measured results" below.
+
+## Measured results (2026-12-16, this Windows dev machine, CPU only)
+
+Small fictional set (5 to 6 titles), so this shows the pipeline works and gives rough numbers; it is **not** evidence of quality on real titles.
+
+| Measure                                                     | Result                                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| First use: download + load model + first embed              | 8.4 s (one time)                                                                       |
+| Model files on disk                                         | about 87 MB                                                                            |
+| Process memory with the model loaded                        | about 330 MB                                                                           |
+| Embedding titles                                            | 4 ms per title in a batch (indexing 5 titles end to end: 0.74 s including model start) |
+| Embedding one query                                         | median 3 ms                                                                            |
+| Full search (embed + vector + keyword + explanations), warm | 11 to 35 ms                                                                            |
+| Embedding cost                                              | none (local model)                                                                     |
+
+Similarity ranges seen with the current thresholds (strong 0.50, possible 0.30): correct titles scored 0.46 to 0.71, a paraphrased memory 0.35 to 0.50, unrelated titles up to 0.33, and a description with no matching story at most 0.13. All six test descriptions ranked the intended title first. The thresholds were left unchanged; with so few titles they are still uncalibrated.
+
+One finding fixed on the way: a borderline 0.50 match was labelled strong because a single generic word ("becomes") appeared in its synopsis. A strong match now needs a described tag, a selected filter, or at least two of the user's words in the story text, and a test covers it.
 
 ## Known limits
 

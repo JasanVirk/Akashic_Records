@@ -244,9 +244,12 @@ export async function searchStories(deps: SearchDeps, input: SearchInput): Promi
       explanation.push("No synopsis on record, so this match is based on tags only");
 
     const lexical = mentioned.length > 0 || storyWords.length > 0 || kwRank.has(t.id);
+    // STRONG needs real corroboration: a described tag, a selected facet, or at least TWO of the
+    // user's words in the story text. One shared word (e.g. "becomes") is too easy a coincidence.
+    const corroborated = mentioned.length > 0 || facetCount > 0 || storyWords.length >= 2;
     let confidence: Confidence;
     if (!description) confidence = "POSSIBLE";
-    else if (s !== null && s >= th.semanticStrong && (lexical || facetCount > 0) && hasStoryText)
+    else if (s !== null && s >= th.semanticStrong && corroborated && hasStoryText)
       confidence = "STRONG";
     else if ((s !== null && s >= th.semanticPossible) || lexical) confidence = "POSSIBLE";
     else confidence = "WEAK";
