@@ -53,9 +53,9 @@ TypeScript everywhere. React + Vite (`apps/web`), Express (`apps/api`), PostgreS
 - A failed sync only updates `lastAttemptAt`; data, `lastSyncedAt` and user libraries are untouched.
 - Provider values (scores, counts) are stored per provider and never merged or averaged.
 
-## Story Finder foundation (Phase 1 schema only)
+## Story Finder (Phase 2)
 
-The schema supports many-to-many genres, subgenres and story themes, alternative titles, and a per-title `storyDescription` with a `storyQuality` flag (`MISSING`, `PROVIDER`, `INFERRED`, `VERIFIED`). Embeddings, pgvector and ranking are Phase 2 and are not built in Phase 1.
+Phase 1 prepared many-to-many genres, subgenres and themes, and a per-title `storyDescription` with a `storyQuality` flag. Phase 2 adds one story representation and one pgvector embedding per title, a local embedding model, hybrid (semantic + keyword + structured) retrieval and a dedicated page. Design, indexing, model versioning and evaluation: [story-finder.md](story-finder.md).
 
 ## Migrations and backups
 

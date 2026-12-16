@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { AdminPage } from "./pages/AdminPage";
+import { StoryFinderPage } from "./pages/StoryFinderPage";
 import { SuggestPage } from "./pages/SuggestPages";
 import { CataloguePage } from "./pages/CataloguePage";
 import { TitlePage } from "./pages/TitlePage";
@@ -54,6 +55,7 @@ function Routes() {
   if (loading) return <p aria-busy="true">Loading…</p>;
   if (path === "/login") return <AuthPage mode="login" />;
   if (path === "/register") return <AuthPage mode="register" />;
+  if (path === "/story-finder") return <StoryFinderPage />;
   if (path === "/suggest") return <SuggestPage />;
   if (path === "/admin") return <AdminPage />;
   if (path === "/library") return <LibraryPage />;

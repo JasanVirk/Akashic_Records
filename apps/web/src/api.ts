@@ -176,3 +176,31 @@ export const CORRECTABLE_FIELDS = [
   ["formatType", "Format"],
   ["publicationStatus", "Publication status"],
 ] as const;
+
+export interface StoryFilters {
+  genres: string[];
+  subgenres: { name: string; genre: string }[];
+  themes: string[];
+  formats: string[];
+  statuses: string[];
+}
+
+export interface StoryResult {
+  id: string;
+  mainTitle: string;
+  formatType: string;
+  publicationStatus: string;
+  coverUrl: string | null;
+  genres: string[];
+  confidence: "STRONG" | "POSSIBLE" | "WEAK";
+  similarity: number | null;
+  limitedData: boolean;
+  explanation: string[];
+}
+
+export interface StorySearchResponse {
+  mode: "HYBRID" | "KEYWORD_ONLY" | "FILTERS_ONLY";
+  results: StoryResult[];
+  coverage: { searchable: number; total: number };
+  notice: string | null;
+}

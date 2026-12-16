@@ -1,0 +1,24 @@
+{
+  "_note": "EXAMPLE FORMAT with fictional titles. Copy to eval/cases.json and replace with real titles and remembered descriptions you have reviewed. Titles must exist in the catalogue and be indexed (npm run story:index).",
+  "cases": [
+    {
+      "id": "tower-revenge",
+      "description": "a man climbs a huge tower to take revenge for his sister",
+      "expected": ["Tower of Ash"],
+      "note": "specific, well remembered"
+    },
+    {
+      "id": "vague-time",
+      "description": "I think he went back in time and knows what will happen",
+      "genres": ["Fantasy"],
+      "expected": ["Second Life Knight"],
+      "note": "vague memory with one structured hint"
+    },
+    {
+      "id": "no-such-story",
+      "description": "alien spaceship invasion with giant robots",
+      "expected": [],
+      "note": "nothing should be marked as a strong match"
+    }
+  ]
+}

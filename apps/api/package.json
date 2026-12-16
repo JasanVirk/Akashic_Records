@@ -11,7 +11,10 @@
     "provider:smoke": "tsx scripts/smoke.ts",
     "prisma:generate": "dotenv -e ../../.env -- prisma generate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
-    "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy"
+    "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
+    "story:index": "dotenv -e ../../.env -- tsx scripts/story-index.ts",
+    "story:eval": "dotenv -e ../../.env -- tsx scripts/story-eval.ts",
+    "taxonomy:seed": "dotenv -e ../../.env -- tsx scripts/seed-taxonomy.ts"
   },
   "dependencies": {
     "@akashic/shared": "*",

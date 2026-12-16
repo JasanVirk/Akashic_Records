@@ -40,6 +40,7 @@ for (const [name, hash] of [
   ["register", "#/register"],
   ["library (logged out)", "#/library"],
   ["suggest (logged out)", "#/suggest"],
+  ["story finder", "#/story-finder"],
 ] as const) {
   test(`${name} fits a phone screen`, async ({ page }) => {
     await page.goto(`/${hash}`);

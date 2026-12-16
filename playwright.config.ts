@@ -31,6 +31,8 @@ export default defineConfig({
         DATABASE_URL: TEST_DB,
         SESSION_SECRET: "e2e-secret-0123456789abcdef",
         WEB_ORIGIN: "http://localhost:5173",
+        // Keyword + filter search only, so tests never download or run the embedding model.
+        STORY_FINDER_EMBEDDINGS: "off",
       },
     },
     {
