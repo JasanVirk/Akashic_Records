@@ -14,6 +14,8 @@ const schema = z.object({
   SESSION_SECRET: z.string().min(16),
   PROVIDER_USER_AGENT: z.string().min(5).default("AkashicRecords/0.1"),
   MAL_CLIENT_ID: z.string().optional(),
+  // "local" runs the embedding model inside the API; "off" uses keyword + filters only.
+  STORY_FINDER_EMBEDDINGS: z.enum(["local", "off"]).default("local"),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(7),
 });
 

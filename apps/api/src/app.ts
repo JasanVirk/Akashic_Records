@@ -12,6 +12,7 @@ import { coversRouter, type CoverOptions } from "./routes/covers.js";
 import { insightsRouter } from "./routes/insights.js";
 import { libraryRouter } from "./routes/library.js";
 import { adminSuggestionsRouter, suggestionsRouter } from "./routes/suggestions.js";
+import { storyFinderRouter, type StoryFinderOptions } from "./routes/storyFinder.js";
 import { titlesRouter } from "./routes/titles.js";
 import { usersRouter } from "./routes/users.js";
 
@@ -19,6 +20,7 @@ export interface AppOptions extends AuthRouteOptions {
   prisma: PrismaClient;
   providers?: ProviderAdapters;
   covers?: CoverOptions;
+  storyFinder?: StoryFinderOptions;
 }
 
 export function createApp(opts: AppOptions) {
@@ -43,6 +45,7 @@ export function createApp(opts: AppOptions) {
   app.use("/api/title-suggestions", suggestionsRouter(prisma));
   app.use("/api/admin/title-suggestions", adminSuggestionsRouter(prisma));
   app.use("/api", titlesRouter(prisma));
+  app.use("/api/story-finder", storyFinderRouter(prisma, opts.storyFinder));
   app.use("/api/covers", coversRouter(prisma, opts.covers));
   app.use("/api/admin/providers", adminProvidersRouter(prisma, opts.providers ?? {}));
 

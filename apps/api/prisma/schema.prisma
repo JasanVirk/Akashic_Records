@@ -1,5 +1,5 @@
 // Akashic Records — Phase 1 schema (conceptual model: plan.md section 8).
-// Vector/embedding columns are intentionally NOT here: they arrive in Phase 2.
+// Phase 2 (Story Finder) adds the story representation + embedding columns on Title (migration 0003).
 // Title.storyDescription + storyQuality are the Phase 1 foundation for Story Finder.
 
 generator client {
@@ -136,6 +136,14 @@ model Title {
   // Phase 2 foundation: one story description per title, with a quality flag.
   storyDescription String?      @map("story_description")
   storyQuality     StoryQuality @default(MISSING) @map("story_quality")
+
+  // Phase 2: ONE representation text and ONE embedding per title. Changing the representation
+  // clears the embedding so it is regenerated; embeddingModel records which model produced it.
+  storyRepresentation     String?                    @map("story_representation")
+  storyRepresentationHash String?                    @map("story_representation_hash")
+  embedding               Unsupported("vector(384)")?
+  embeddingModel          String?                    @map("embedding_model")
+  embeddingGeneratedAt    DateTime?                  @map("embedding_generated_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
