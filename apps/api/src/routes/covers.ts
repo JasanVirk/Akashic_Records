@@ -45,7 +45,27 @@ export function buildCoverUrl(mangaId: string, fileName: string, size: CoverSize
   return url;
 }
 
+/** Runs at most `max` tasks at once; the rest wait their turn. Slots are handed over directly. */
+class Limiter {
+  private active = 0;
+  private waiting: Array<() => void> = [];
+  constructor(private max: number) {}
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    else this.active++;
+    try {
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active--;
+    }
+  }
+}
+
 export interface CoverOptions {
+  /** Most upstream image fetches in flight at once (default 6), so a page of covers cannot flood MangaDex. */
+  maxConcurrent?: number;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxBytes?: number;
@@ -95,8 +115,9 @@ async function readBounded(body: ReadableStream<Uint8Array>, maxBytes: number) {
 
 export function coversRouter(prisma: PrismaClient, opts: CoverOptions = {}) {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const timeoutMs = opts.timeoutMs ?? 8000;
+  const timeoutMs = opts.timeoutMs ?? 20_000;
   const maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
+  const limiter = new Limiter(opts.maxConcurrent ?? 6);
   const router = Router();
 
   router.use(
@@ -138,43 +159,46 @@ export function coversRouter(prisma: PrismaClient, opts: CoverOptions = {}) {
         return placeholder(res, "invalid-ref");
       }
 
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      try {
-        const upstream = await fetchImpl(url, {
-          signal: ctrl.signal,
-          redirect: "manual",
-          headers: { "User-Agent": config.PROVIDER_USER_AGENT, Accept: "image/*" },
-        });
-        if (upstream.status === 404) return placeholder(res, "missing");
-        const type = upstream.headers.get("content-type") ?? "";
-        if (!upstream.ok || !upstream.body || !/^image\/(jpeg|png|gif|webp)\b/i.test(type)) {
-          return placeholder(res, "upstream-error");
+      // The timeout starts when a slot is acquired, not while queued behind other covers.
+      await limiter.run(async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const upstream = await fetchImpl(url, {
+            signal: ctrl.signal,
+            redirect: "manual",
+            headers: { "User-Agent": config.PROVIDER_USER_AGENT, Accept: "image/*" },
+          });
+          if (upstream.status === 404) return placeholder(res, "missing");
+          const type = upstream.headers.get("content-type") ?? "";
+          if (!upstream.ok || !upstream.body || !/^image\/(jpeg|png|gif|webp)\b/i.test(type)) {
+            return placeholder(res, "upstream-error");
+          }
+          const declared = Number(upstream.headers.get("content-length") ?? 0);
+          if (declared > maxBytes) {
+            await upstream.body.cancel();
+            return placeholder(res, "too-large");
+          }
+          const bytes = await readBounded(upstream.body, maxBytes);
+          if (!bytes) return placeholder(res, "too-large");
+          res
+            .status(200)
+            .set({
+              "Content-Type": type.split(";")[0]!.trim(),
+              "Content-Length": String(bytes.length),
+              "X-Content-Type-Options": "nosniff",
+              "Cross-Origin-Resource-Policy": "same-site",
+              // No server-side cache; browser caching stays off until provider rules are verified.
+              "Cache-Control": "no-store",
+            })
+            .end(bytes);
+        } catch {
+          // Network failure or timeout.
+          placeholder(res, ctrl.signal.aborted ? "timeout" : "upstream-error");
+        } finally {
+          clearTimeout(timer);
         }
-        const declared = Number(upstream.headers.get("content-length") ?? 0);
-        if (declared > maxBytes) {
-          await upstream.body.cancel();
-          return placeholder(res, "too-large");
-        }
-        const bytes = await readBounded(upstream.body, maxBytes);
-        if (!bytes) return placeholder(res, "too-large");
-        res
-          .status(200)
-          .set({
-            "Content-Type": type.split(";")[0]!.trim(),
-            "Content-Length": String(bytes.length),
-            "X-Content-Type-Options": "nosniff",
-            "Cross-Origin-Resource-Policy": "same-site",
-            // No server-side cache; browser caching stays off until provider rules are verified.
-            "Cache-Control": "no-store",
-          })
-          .end(bytes);
-      } catch {
-        // Network failure or timeout.
-        placeholder(res, ctrl.signal.aborted ? "timeout" : "upstream-error");
-      } finally {
-        clearTimeout(timer);
-      }
+      });
     } catch (err) {
       next(err);
     }

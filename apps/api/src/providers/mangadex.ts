@@ -134,6 +134,9 @@ export function normalizeMangaDex(
   };
 }
 
+/** Catalogue policy (owner decision): never import titles carrying these tags. */
+export const EXCLUDED_TAG_NAMES = ["Sexual Violence", "Gore", "Incest"];
+
 const INCLUDES = ["cover_art", "author", "artist"];
 
 export interface TopRatedOptions {
@@ -151,11 +154,20 @@ export class MangaDexAdapter implements ProviderAdapter {
     p.set("title", query);
     p.set("limit", String(Math.min(opts.limit ?? 10, 20)));
     p.append("originalLanguage[]", "ko");
-    for (const r of ["safe", "suggestive"]) p.append("contentRating[]", r);
+    p.append("contentRating[]", "safe"); // catalogue policy: safe rating only
     for (const i of INCLUDES) p.append("includes[]", i);
     const body = listSchema.parse(await this.http.getJson(`${BASE}/manga?${p}`));
     const now = new Date();
-    return body.data.map((m) => normalizeMangaDex(m, undefined, now));
+    const banned = new Set(EXCLUDED_TAG_NAMES.map((n) => n.toLowerCase()));
+    return body.data
+      .filter(
+        (m) =>
+          m.attributes.contentRating === "safe" &&
+          !m.attributes.tags.some((t) =>
+            banned.has((first(t.attributes.name) ?? "").toLowerCase()),
+          ),
+      )
+      .map((m) => normalizeMangaDex(m, undefined, now));
   }
 
   /**

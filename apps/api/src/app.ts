@@ -11,6 +11,7 @@ import { adminProvidersRouter, type ProviderAdapters } from "./routes/adminProvi
 import { coversRouter, type CoverOptions } from "./routes/covers.js";
 import { insightsRouter } from "./routes/insights.js";
 import { libraryRouter } from "./routes/library.js";
+import { adminStoryFinderRouter } from "./routes/adminStoryFinder.js";
 import { adminSuggestionsRouter, suggestionsRouter } from "./routes/suggestions.js";
 import { storyFinderRouter, type StoryFinderOptions } from "./routes/storyFinder.js";
 import { titlesRouter } from "./routes/titles.js";
@@ -46,6 +47,7 @@ export function createApp(opts: AppOptions) {
   app.use("/api/admin/title-suggestions", adminSuggestionsRouter(prisma));
   app.use("/api", titlesRouter(prisma));
   app.use("/api/story-finder", storyFinderRouter(prisma, opts.storyFinder));
+  app.use("/api/admin/story-finder", adminStoryFinderRouter(prisma, opts.storyFinder?.embedder));
   app.use("/api/covers", coversRouter(prisma, opts.covers));
   app.use("/api/admin/providers", adminProvidersRouter(prisma, opts.providers ?? {}));
 

@@ -240,3 +240,36 @@ describe("MangaDexAdapter.listTopRatedKorean", () => {
     expect(res[0]!.score).toBeUndefined();
   });
 });
+
+describe("MangaDexAdapter.searchTitles policy", () => {
+  it("asks for safe content only and drops unsafe or explicitly tagged records", async () => {
+    const rec = (id: string, extra: Record<string, unknown> = {}, tags: string[] = []) => ({
+      ...mdManga,
+      id,
+      attributes: {
+        ...mdManga.attributes,
+        title: { en: `T ${id}` },
+        tags: tags.map((n) => ({ attributes: { name: { en: n }, group: "theme" } })),
+        ...extra,
+      },
+    });
+    const { http, urls } = fakeHttp([
+      [
+        /\/manga\?/,
+        {
+          data: [
+            rec("ok"),
+            rec("suggestive", { contentRating: "suggestive" }),
+            rec("gore", {}, ["Gore"]),
+            rec("sv", {}, ["Sexual Violence"]),
+          ],
+        },
+      ],
+    ]);
+    const res = await new MangaDexAdapter(http).searchTitles("x");
+    expect(res.map((t) => t.externalId)).toEqual(["ok"]);
+    const q = decodeURIComponent(urls[0]!);
+    expect(q).toContain("contentRating[]=safe");
+    expect(q).not.toContain("suggestive");
+  });
+});

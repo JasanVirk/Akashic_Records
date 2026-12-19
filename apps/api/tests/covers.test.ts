@@ -200,3 +200,29 @@ function binary(res: request.Response, cb: (err: Error | null, body: Buffer) => 
   res.on("data", (c: Buffer) => chunks.push(c));
   res.on("end", () => cb(null, Buffer.concat(chunks)));
 }
+
+describe("upstream concurrency limit", () => {
+  it("never runs more than maxConcurrent upstream fetches at once, and still serves every cover", async () => {
+    let active = 0;
+    let peak = 0;
+    const slow = vi.fn<typeof fetch>(async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 15));
+      active--;
+      return imageResponse();
+    });
+    const limited = makeApp({ covers: { fetchImpl: slow, timeoutMs: 1000, maxConcurrent: 2 } });
+    const created = [];
+    for (let i = 0; i < 8; i++) {
+      const id = `00000000-0000-4000-8000-00000000000${i}`;
+      created.push(await makeTitle(`mangadex:${id}/cover.jpg`, id));
+    }
+    const responses = await Promise.all(
+      created.map((t) => request(limited).get(`/api/covers/${t.id}`).buffer().parse(binary)),
+    );
+    expect(responses.every((r) => r.status === 200 && !r.headers["x-cover-fallback"])).toBe(true);
+    expect(slow).toHaveBeenCalledTimes(8);
+    expect(peak).toBeLessThanOrEqual(2);
+  });
+});

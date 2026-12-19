@@ -42,16 +42,25 @@ MangaDex chapter counts mean "indexed on MangaDex", never official release count
 
 - **MangaDex covers only**, served through our Express proxy: `GET /api/covers/:titleId?size=256|512` (256 for catalogue cards, 512 for detail pages; default 256). The React app never hotlinks MangaDex.
 - **No client-supplied URLs.** The client sends a title id and a size. The upstream URL is built from the title's stored MangaDex external id plus a validated cover filename taken from the stored `mangadex:{id}/{fileName}` reference, which must match the title's own MangaDex mapping. The built URL is re-checked to be `https://uploads.mangadex.org/covers/...`. Redirects are not followed. This prevents SSRF and an open proxy.
-- **Streamed, not mirrored.** Bytes are held in memory only for the request (bounded: 2 MB, 8 s timeout) and sent to the client. Nothing is written to disk or kept in a server cache. Responses carry `Cache-Control: no-store`; short-lived caching (server or browser) will be added only after MangaDex's rules on it are verified.
+- **Streamed, not mirrored.** Bytes are held in memory only for the request (bounded: 2 MB, 20 s timeout, at most 6 upstream fetches at once) and sent to the client. Nothing is written to disk or kept in a server cache. Responses carry `Cache-Control: no-store`; short-lived caching (server or browser) will be added only after MangaDex's rules on it are verified.
 - **Placeholder.** Unknown title, no cover, invalid reference, missing image, upstream error, timeout or oversized response all return a locally generated SVG placeholder (HTTP 200, `X-Cover-Fallback: <reason>`), never an upstream body.
 - **Not proxied:** chapter pages and chapter images. The proxy has no route for them.
 - **MAL covers:** not displayed and not handled here. They stay out until MAL's API licence and image-use conditions are reviewed.
 - **Attribution:** the catalogue UI (Phase 1D) must show the source of each cover and metadata ("MangaDex") alongside labelled provider scores. MangaDex must be credited, with no ads or paid services (see above).
 
+## Catalogue content policy and imports (owner decisions)
+
+- **Content:** only titles MangaDex rates **safe**, and never titles tagged **Sexual Violence, Gore or Incest**. Applied in the adapter (sent to MangaDex and re-checked on every returned record) for both the curated import and admin search.
+- **Curated starter import:** `npm run import:top-korean -w @akashic/api` imports the top 100 Korean-origin titles by MangaDex rating (its Bayesian average) under the policy above; `-- --dry` lists without writing, `-- --limit N` changes the size (max 300). It is a bounded, one-off import, not a mirror. Similar-looking existing titles are skipped and reported, never merged automatically. Run on 2026-12-19: 99 created, 1 skipped ("Fight Class 3" vs "Fight Class 3 (Webtoon Version)"). After importing, run `npm run story:index -w @akashic/api`.
+- **Admin Import page** (`#/admin/import`, admin only): search MangaDex one title at a time, import it, resolve a "similar title exists" prompt by linking or creating separately, refresh an already-imported title, and update the Story Finder index.
+- **Main title choice:** the English name is preferred as the main title when MangaDex has one anywhere (many Korean titles only have a romanized main title); the other names are kept as aliases.
+
 ## Verification notes
 
-- `api.mangadex.org` dropped every connection from this machine (ECONNRESET), so the **live response shapes were not verified**. The MangaDex parser follows the documented concepts (reference expansion, tags with groups, language maps) and is deliberately lenient. **Run `npm run provider:smoke` (when added) from a working network before relying on it.**
-- MAL response shapes follow the reference's requested field list; no response samples are published, so the parser is lenient there too.
+- **MangaDex live check (2026-12-19):** the API became reachable from this network. A real record, the curated import (100 records) and admin searches all parsed correctly with the existing adapter, and the cover URL pattern `.../covers/{id}/{file}.256.jpg` / `.512.jpg` returns JPEGs. Earlier synthetic fixtures were consistent with the real shapes.
+- **Cover speed:** from the owner's current network, MangaDex's image host took about 1.4 to 8 s per cover even one at a time. MangaDex notes that on a VPN, proxy or shared network other users can affect your allowance. The proxy therefore limits upstream fetches to 6 at once and waits up to 20 s per cover; a full catalogue page of 20 covers can take about 25 s and a few may fall back to the placeholder.
+- **Caching:** MangaDex's published limitations page does not say whether cached or temporarily stored cover images are allowed or forbidden (it only requires proxying and warns that it is a non-profit with limited infrastructure). Caching therefore stays **off** until the owner decides. Options: browser-only caching (`Cache-Control: private`, e.g. one hour), a short in-memory server cache, or none.
+- MAL response shapes follow the reference's requested field list; no response samples are published, so the parser is lenient there. MAL has not been run (needs the owner's client id).
 
 ## Rules in force
 

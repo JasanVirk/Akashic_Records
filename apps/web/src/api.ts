@@ -6,6 +6,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public data: unknown = undefined,
   ) {
     super(message);
   }
@@ -203,4 +204,29 @@ export interface StorySearchResponse {
   results: StoryResult[];
   coverage: { searchable: number; total: number };
   notice: string | null;
+}
+
+export interface ProviderResult {
+  externalId: string;
+  externalUrl?: string;
+  mainTitle: string;
+  altTitles: { name: string; language?: string }[];
+  synopsis?: string;
+  formatType: string;
+  publicationStatus: string;
+  genres: string[];
+  themes: string[];
+  creators: { name: string; role: string }[];
+  existingTitleId: string | null;
+}
+
+export type ImportOutcome =
+  | { status: "CREATED" | "UPDATED"; titleId: string }
+  | { status: "AMBIGUOUS"; candidates: { id: string; mainTitle: string }[] };
+
+export interface ReindexResult {
+  representations: { scanned: number; changed: number; withoutRepresentation: number };
+  embedded: number;
+  pendingEmbeddings: number | null;
+  note: string | null;
 }

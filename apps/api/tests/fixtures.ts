@@ -10,6 +10,7 @@ export const mdManga = {
     description: { en: "A hunter regresses and climbs the tower to avenge his sister." },
     originalLanguage: "ko",
     status: "ongoing",
+    contentRating: "safe",
     tags: [
       { attributes: { name: { en: "Action" }, group: "genre" } },
       { attributes: { name: { en: "Fantasy" }, group: "genre" } },

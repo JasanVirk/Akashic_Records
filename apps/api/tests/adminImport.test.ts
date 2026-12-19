@@ -69,6 +69,7 @@ describe("admin provider import", () => {
       .set("Cookie", a.cookie);
     expect(search.status).toBe(200);
     expect(search.body.results).toHaveLength(1);
+    expect(search.body.results[0].existingTitleId).toBeNull();
 
     const noCsrf = await request(app)
       .post("/api/admin/providers/mangadex/import")
@@ -83,6 +84,31 @@ describe("admin provider import", () => {
       .send({ externalId: pt.externalId });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe("CREATED");
+    expect(await prisma.title.count()).toBe(1);
+    // Once imported, search flags the result so it is not imported twice.
+    const again = await request(app)
+      .get("/api/admin/providers/mangadex/search?q=tower")
+      .set("Cookie", a.cookie);
+    expect(again.body.results[0].existingTitleId).toBe(res.body.titleId);
+  });
+
+  it("returns a 409 with candidates for a similar title, then honours link or create-new", async () => {
+    const a = await admin();
+    const existing = await prisma.title.create({ data: { mainTitle: "Tower of Echoes" } });
+    const post = (body: object) =>
+      request(app)
+        .post("/api/admin/providers/mangadex/import")
+        .set("Cookie", a.cookie)
+        .set("X-CSRF-Token", a.csrf)
+        .send(body);
+    const ambiguous = await post({ externalId: pt.externalId });
+    expect(ambiguous.status).toBe(409);
+    expect(ambiguous.body.status).toBe("AMBIGUOUS");
+    expect(ambiguous.body.candidates[0].id).toBe(existing.id);
+    expect(await prisma.title.count()).toBe(1);
+    const linked = await post({ externalId: pt.externalId, linkToTitleId: existing.id });
+    expect(linked.status).toBe(200);
+    expect(linked.body.titleId).toBe(existing.id);
     expect(await prisma.title.count()).toBe(1);
   });
 

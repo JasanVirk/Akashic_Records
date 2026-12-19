@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { AdminImportPage } from "./pages/AdminImportPage";
 import { AdminPage } from "./pages/AdminPage";
 import { StoryFinderPage } from "./pages/StoryFinderPage";
 import { SuggestPage } from "./pages/SuggestPages";
@@ -33,7 +34,12 @@ function Header() {
           <>
             <a href="#/library">My library</a>
             <a href="#/suggest">Suggest</a>
-            {user.role === "ADMIN" && <a href="#/admin">Admin</a>}
+            {user.role === "ADMIN" && (
+              <>
+                <a href="#/admin">Suggestions</a>
+                <a href="#/admin/import">Import</a>
+              </>
+            )}
             <span className="muted">{user.displayName}</span>
             <button onClick={() => void logout()}>Log out</button>
           </>
@@ -57,6 +63,7 @@ function Routes() {
   if (path === "/register") return <AuthPage mode="register" />;
   if (path === "/story-finder") return <StoryFinderPage />;
   if (path === "/suggest") return <SuggestPage />;
+  if (path === "/admin/import") return <AdminImportPage />;
   if (path === "/admin") return <AdminPage />;
   if (path === "/library") return <LibraryPage />;
   const m = /^\/title\/([^/]+)$/.exec(path);

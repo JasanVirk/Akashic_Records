@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import { importProviderTitle } from "../src/catalogue/ingest.js";
 import { config } from "../src/config.js";
 import { ProviderHttpClient } from "../src/providers/http.js";
-import { MangaDexAdapter } from "../src/providers/mangadex.js";
+import { EXCLUDED_TAG_NAMES, MangaDexAdapter } from "../src/providers/mangadex.js";
 
 const args = process.argv.slice(2);
 const dry = args.includes("--dry");
@@ -21,12 +21,11 @@ if (!Number.isInteger(limit) || limit < 1 || limit > 300) {
   process.exit(1);
 }
 
-const EXCLUDED_TAGS = ["Sexual Violence", "Gore", "Incest"];
 const adapter = new MangaDexAdapter(
   new ProviderHttpClient({ userAgent: config.PROVIDER_USER_AGENT, minIntervalMs: 300 }),
 );
 
-const titles = await adapter.listTopRatedKorean({ limit, excludedTagNames: EXCLUDED_TAGS });
+const titles = await adapter.listTopRatedKorean({ limit, excludedTagNames: EXCLUDED_TAG_NAMES });
 console.log(`MangaDex returned ${titles.length} qualifying titles (limit ${limit}).`);
 if (dry) {
   titles.forEach((t, i) =>

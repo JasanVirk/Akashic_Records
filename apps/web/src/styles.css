@@ -341,3 +341,10 @@ fieldset.checks legend {
     grid-template-columns: 1fr;
   }
 }
+.linklike {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+}

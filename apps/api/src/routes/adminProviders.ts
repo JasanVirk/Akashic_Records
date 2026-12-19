@@ -48,10 +48,17 @@ export function adminProvidersRouter(prisma: PrismaClient, adapters: ProviderAda
   router.get("/:provider/search", async (req, res, next) => {
     try {
       const { q } = searchSchema.parse(req.query);
-      const results = await adapterFor(adapters, req.params.provider).searchTitles(q, {
-        limit: 10,
+      const adapter = adapterFor(adapters, req.params.provider);
+      const found = await adapter.searchTitles(q, { limit: 10 });
+      // Tell the admin which results are already in the catalogue, so they are not imported twice.
+      const mappings = await prisma.externalTitleMapping.findMany({
+        where: { provider: adapter.provider, externalId: { in: found.map((t) => t.externalId) } },
+        select: { externalId: true, titleId: true },
       });
-      res.json({ results });
+      const existing = new Map(mappings.map((m) => [m.externalId, m.titleId]));
+      res.json({
+        results: found.map((t) => ({ ...t, existingTitleId: existing.get(t.externalId) ?? null })),
+      });
     } catch (err) {
       next(mapError(err));
     }
