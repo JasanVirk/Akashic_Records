@@ -22,6 +22,7 @@ const mangaSchema = z.object({
     description: looseLangMap.default({}),
     originalLanguage: z.string().nullish(),
     status: z.string().nullish(),
+    contentRating: z.string().nullish(),
     tags: z
       .array(
         z.object({
@@ -38,6 +39,9 @@ const mangaSchema = z.object({
 });
 type MdManga = z.infer<typeof mangaSchema>;
 
+const tagListSchema = z.object({
+  data: z.array(z.object({ id: z.string(), attributes: z.object({ name: looseLangMap }) })),
+});
 const singleSchema = z.object({ data: mangaSchema });
 const listSchema = z.object({ data: z.array(mangaSchema) });
 const statsSchema = z.object({
@@ -76,7 +80,10 @@ export function normalizeMangaDex(
   retrievedAt: Date,
 ): ProviderTitle {
   const a = raw.attributes;
-  const mainTitle = first(a.title) ?? "Untitled";
+  // Many Korean titles have no English main title, only a romanized one; their English name is
+  // then an alias. Prefer English when it exists anywhere, and keep the other name as an alias.
+  const englishAlias = a.altTitles.map((e) => e.en).find((n): n is string => !!n);
+  const mainTitle = a.title.en ?? englishAlias ?? first(a.title) ?? "Untitled";
   const tags = a.tags.filter((t) => ["genre", "theme"].includes(t.attributes.group ?? ""));
   const tagNames = a.tags.map((t) => first(t.attributes.name) ?? "");
   const { genres, themes } = splitTags(
@@ -85,7 +92,9 @@ export function normalizeMangaDex(
 
   const alt: { name: string; language?: string }[] = [];
   for (const entry of a.altTitles) {
-    for (const [language, name] of Object.entries(entry)) alt.push({ name, language });
+    for (const [language, name] of Object.entries(entry)) {
+      if (name !== mainTitle) alt.push({ name, language });
+    }
   }
   // Other-language main titles are also aliases.
   for (const [language, name] of Object.entries(a.title)) {
@@ -127,6 +136,12 @@ export function normalizeMangaDex(
 
 const INCLUDES = ["cover_art", "author", "artist"];
 
+export interface TopRatedOptions {
+  limit: number;
+  /** English tag names; a title carrying ANY of them is left out. */
+  excludedTagNames: string[];
+}
+
 export class MangaDexAdapter implements ProviderAdapter {
   readonly provider = "MANGADEX" as const;
   constructor(private http: ProviderHttpClient) {}
@@ -141,6 +156,65 @@ export class MangaDexAdapter implements ProviderAdapter {
     const body = listSchema.parse(await this.http.getJson(`${BASE}/manga?${p}`));
     const now = new Date();
     return body.data.map((m) => normalizeMangaDex(m, undefined, now));
+  }
+
+  /**
+   * Korean-origin titles ordered by MangaDex's rating (its Bayesian average, so titles with a handful
+   * of votes cannot top the list), restricted to the "safe" content rating and without the excluded
+   * tags. The filters are sent to MangaDex AND re-checked here on every returned record.
+   * Used by the one-off curated import script, not by a public route.
+   */
+  async listTopRatedKorean(opts: TopRatedOptions): Promise<ProviderTitle[]> {
+    const wanted = new Set(opts.excludedTagNames.map((n) => n.toLowerCase()));
+    const tagBody = tagListSchema.parse(await this.http.getJson(`${BASE}/manga/tag`));
+    const excludedIds = tagBody.data
+      .filter((t) => wanted.has((first(t.attributes.name) ?? "").toLowerCase()))
+      .map((t) => t.id);
+    if (excludedIds.length !== wanted.size) {
+      // Refuse rather than silently import without the full exclusion list.
+      throw new Error("Could not resolve every excluded tag name to a MangaDex tag id");
+    }
+
+    const accepted: MdManga[] = [];
+    for (let offset = 0; accepted.length < opts.limit && offset < 500; offset += 100) {
+      const p = new URLSearchParams();
+      p.set("limit", "100");
+      p.set("offset", String(offset));
+      p.append("originalLanguage[]", "ko");
+      p.append("contentRating[]", "safe");
+      for (const id of excludedIds) p.append("excludedTags[]", id);
+      p.set("excludedTagsMode", "OR");
+      p.set("order[rating]", "desc");
+      for (const i of INCLUDES) p.append("includes[]", i);
+      const page = listSchema.parse(await this.http.getJson(`${BASE}/manga?${p}`));
+      if (page.data.length === 0) break;
+      for (const m of page.data) {
+        const names = m.attributes.tags.map((t) => (first(t.attributes.name) ?? "").toLowerCase());
+        const ok =
+          m.attributes.originalLanguage === "ko" &&
+          m.attributes.contentRating === "safe" &&
+          !names.some((n) => wanted.has(n));
+        if (ok && accepted.length < opts.limit) accepted.push(m);
+      }
+      if (page.data.length < 100) break;
+    }
+
+    // Ratings in one batched request; a failure only means no score, never a failed import.
+    const ratings = new Map<string, number>();
+    try {
+      for (let i = 0; i < accepted.length; i += 100) {
+        const q = new URLSearchParams();
+        for (const m of accepted.slice(i, i + 100)) q.append("manga[]", m.id);
+        const stats = statsSchema.parse(await this.http.getJson(`${BASE}/statistics/manga?${q}`));
+        for (const [id, v] of Object.entries(stats.statistics)) {
+          if (v.rating?.average != null) ratings.set(id, v.rating.average);
+        }
+      }
+    } catch {
+      /* scores are optional */
+    }
+    const now = new Date();
+    return accepted.map((m) => normalizeMangaDex(m, ratings.get(m.id), now));
   }
 
   async getTitle(externalId: string): Promise<ProviderTitle> {

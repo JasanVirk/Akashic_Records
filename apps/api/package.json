@@ -14,7 +14,8 @@
     "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "story:index": "dotenv -e ../../.env -- tsx scripts/story-index.ts",
     "story:eval": "dotenv -e ../../.env -- tsx scripts/story-eval.ts",
-    "taxonomy:seed": "dotenv -e ../../.env -- tsx scripts/seed-taxonomy.ts"
+    "taxonomy:seed": "dotenv -e ../../.env -- tsx scripts/seed-taxonomy.ts",
+    "import:top-korean": "dotenv -e ../../.env -- tsx scripts/import-top-korean.ts"
   },
   "dependencies": {
     "@akashic/shared": "*",

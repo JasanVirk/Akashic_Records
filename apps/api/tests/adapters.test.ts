@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderHttpClient } from "../src/providers/http.js";
 import { MalAdapter } from "../src/providers/mal.js";
 import { MangaDexAdapter } from "../src/providers/mangadex.js";
-import { MD_ID, malManga, mdList, mdSingle, mdStats } from "./fixtures.js";
+import { MD_ID, malManga, mdList, mdManga, mdSingle, mdStats } from "./fixtures.js";
 
 function fakeHttp(routes: Array<[RegExp, unknown | Error]>) {
   const urls: string[] = [];
@@ -111,5 +111,132 @@ describe("MalAdapter", () => {
   it("rejects non-numeric ids", async () => {
     const { http } = fakeHttp([]);
     await expect(new MalAdapter(http).getTitle("abc")).rejects.toThrow();
+  });
+});
+
+describe("MangaDexAdapter title choice", () => {
+  const base = (title: object, altTitles: object[]) => ({
+    result: "ok",
+    data: { ...mdManga, attributes: { ...mdManga.attributes, title, altTitles } },
+  });
+  const get = async (body: unknown) => {
+    const { http } = fakeHttp([
+      [/statistics\/manga/, mdStats],
+      [/\/manga\/[0-9a-f-]{36}/, body],
+    ]);
+    return new MangaDexAdapter(http).getTitle(MD_ID);
+  };
+
+  it("prefers an English alias over a romanized main title and keeps the romanized name as an alias", async () => {
+    const t = await get(
+      base({ "ko-ro": "Na Honjaman Level-Up" }, [
+        { en: "Solo Leveling" },
+        { ja: "俺だけレベルアップな件" },
+      ]),
+    );
+    expect(t.mainTitle).toBe("Solo Leveling");
+    expect(t.altTitles.map((a) => a.name)).toEqual(
+      expect.arrayContaining(["Na Honjaman Level-Up", "俺だけレベルアップな件"]),
+    );
+    expect(t.altTitles.map((a) => a.name)).not.toContain("Solo Leveling");
+  });
+
+  it("keeps the English main title when there is one, and falls back to any title when there is no English", async () => {
+    expect((await get(base({ en: "Tower of Echoes" }, [{ en: "Other Name" }]))).mainTitle).toBe(
+      "Tower of Echoes",
+    );
+    expect((await get(base({ "ko-ro": "Only Romanized" }, []))).mainTitle).toBe("Only Romanized");
+  });
+});
+
+describe("MangaDexAdapter.listTopRatedKorean", () => {
+  const tagList = {
+    data: [
+      { id: "t-sv", attributes: { name: { en: "Sexual Violence" } } },
+      { id: "t-gore", attributes: { name: { en: "Gore" } } },
+      { id: "t-inc", attributes: { name: { en: "Incest" } } },
+      { id: "t-act", attributes: { name: { en: "Action" } } },
+    ],
+  };
+  const m = (id: string, extra: Record<string, unknown> = {}, tags: string[] = []) => ({
+    ...mdManga,
+    id,
+    attributes: {
+      ...mdManga.attributes,
+      title: { en: `Title ${id}` },
+      contentRating: "safe",
+      tags: tags.map((n) => ({ attributes: { name: { en: n }, group: "theme" } })),
+      ...extra,
+    },
+  });
+  const opts = { limit: 10, excludedTagNames: ["Sexual Violence", "Gore", "Incest"] };
+
+  it("asks MangaDex for Korean, safe-only, rating-ordered titles and excludes the tags server-side", async () => {
+    const { http, urls } = fakeHttp([
+      [/manga\/tag/, tagList],
+      [/statistics\/manga\?/, { statistics: { a: { rating: { average: 9.1 } } } }],
+      [/\/manga\?/, { data: [m("a")] }],
+    ]);
+    const res = await new MangaDexAdapter(http).listTopRatedKorean(opts);
+    const q = decodeURIComponent(urls.find((u) => /\/manga\?/.test(u))!);
+    expect(q).toContain("originalLanguage[]=ko");
+    expect(q).toContain("contentRating[]=safe");
+    expect(q).not.toContain("suggestive");
+    expect(q).toContain("order[rating]=desc");
+    expect(q).toContain("excludedTagsMode=OR");
+    for (const id of ["t-sv", "t-gore", "t-inc"]) expect(q).toContain(`excludedTags[]=${id}`);
+    expect(res).toHaveLength(1);
+    expect(res[0]!.score).toEqual({ value: 9.1 });
+  });
+
+  it("re-checks every record and drops anything not safe, not Korean, or carrying an excluded tag", async () => {
+    const { http } = fakeHttp([
+      [/manga\/tag/, tagList],
+      [/statistics\/manga\?/, { statistics: {} }],
+      [
+        /\/manga\?/,
+        {
+          data: [
+            m("good", {}, ["Revenge"]),
+            m("erotica", { contentRating: "erotica" }),
+            m("suggestive", { contentRating: "suggestive" }),
+            m("japanese", { originalLanguage: "ja" }),
+            m("gore", {}, ["gore"]),
+            m("sv", {}, ["Sexual Violence"]),
+            m("incest", {}, ["Incest"]),
+            m("norating", { contentRating: null }),
+          ],
+        },
+      ],
+    ]);
+    const res = await new MangaDexAdapter(http).listTopRatedKorean(opts);
+    expect(res.map((t) => t.externalId)).toEqual(["good"]);
+  });
+
+  it("stops at the limit and refuses to run if an excluded tag cannot be resolved", async () => {
+    const many = Array.from({ length: 5 }, (_, i) => m(`id${i}`));
+    const { http } = fakeHttp([
+      [/manga\/tag/, tagList],
+      [/statistics\/manga\?/, { statistics: {} }],
+      [/\/manga\?/, { data: many }],
+    ]);
+    expect(await new MangaDexAdapter(http).listTopRatedKorean({ ...opts, limit: 3 })).toHaveLength(
+      3,
+    );
+    const { http: noTags } = fakeHttp([[/manga\/tag/, { data: [tagList.data[3]] }]]);
+    await expect(new MangaDexAdapter(noTags).listTopRatedKorean(opts)).rejects.toThrow(
+      /excluded tag/,
+    );
+  });
+
+  it("still imports when statistics fail", async () => {
+    const { http } = fakeHttp([
+      [/manga\/tag/, tagList],
+      [/statistics\/manga\?/, new Error("stats down")],
+      [/\/manga\?/, { data: [m("a")] }],
+    ]);
+    const res = await new MangaDexAdapter(http).listTopRatedKorean(opts);
+    expect(res).toHaveLength(1);
+    expect(res[0]!.score).toBeUndefined();
   });
 });
