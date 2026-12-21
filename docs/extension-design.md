@@ -224,3 +224,8 @@ my reading of the owner's decision and can be changed.
   build, unit/API tests, browser tests), `plan.md` status updated. Open items: Chrome manual
   verification; real reading site assessment (only on the owner's request); optionally offering to
   switch "plan to read" to "reading" when progress arrives (progress events never change status).
+- **Status switch prompt (2026-12-21, owner's request after 4H):** when progress is recorded for a
+  title that is "Plan to read", the popup shows "Switch it to Reading?". Nothing changes unless the
+  button is clicked. Backend: `POST /api/extension/library/:titleId/start-reading` (token-scoped,
+  own entry only) moves only Plan to read to Reading and sets the start date if empty; every other
+  status is refused with 409. Progress events themselves still never change status.

@@ -211,6 +211,41 @@ describe("manual progress fallback and disconnect", () => {
     expect((await request(app).patch(`/api/extension/library/${towerId}`).send({ progress: "1" })).status).toBe(401);
   });
 
+  describe("switch to Reading", () => {
+    const start = (t: string, titleId: string) =>
+      request(app).post(`/api/extension/library/${titleId}/start-reading`).set(as(t));
+
+    it("moves Plan to read to Reading and sets the start date once", async () => {
+      await addEntry("a@example.com", { status: "PLAN_TO_READ" });
+      const r = await start(tokenA, towerId);
+      expect(r.status).toBe(200);
+      expect(r.body.entry.status).toBe("READING");
+      const row = await prisma.userLibraryEntry.findFirstOrThrow();
+      expect(row.startedAt).not.toBeNull();
+      const again = await start(tokenA, towerId); // already Reading: no change, no error
+      expect(again.status).toBe(200);
+      expect((await prisma.userLibraryEntry.findFirstOrThrow()).startedAt).toEqual(row.startedAt);
+    });
+
+    it("refuses every other status and leaves it unchanged", async () => {
+      for (const status of ["ON_HOLD", "DROPPED", "COMPLETED"] as const) {
+        await prisma.userLibraryEntry.deleteMany();
+        await addEntry("a@example.com", { status });
+        const r = await start(tokenA, towerId);
+        expect(r.status, status).toBe(409);
+        expect((await prisma.userLibraryEntry.findFirstOrThrow()).status).toBe(status);
+      }
+    });
+
+    it("only touches the token owner's own entry", async () => {
+      await addEntry("b@example.com", { status: "PLAN_TO_READ" });
+      expect((await start(tokenA, towerId)).status).toBe(404);
+      expect((await prisma.userLibraryEntry.findFirstOrThrow()).status).toBe("PLAN_TO_READ");
+      expect((await start(tokenA, "not-a-uuid")).status).toBe(404);
+      expect((await request(app).post(`/api/extension/library/${towerId}/start-reading`)).status).toBe(401);
+    });
+  });
+
   it("disconnect revokes this device's token only", async () => {
     expect((await request(app).post("/api/extension/disconnect").set(as(tokenA))).status).toBe(204);
     expect((await get("/me", tokenA)).status).toBe(401);

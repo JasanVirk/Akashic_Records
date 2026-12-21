@@ -448,6 +448,38 @@ export function extensionRouter(prisma: PrismaClient, opts: ExtensionRouteOption
     }
   });
 
+  // The popup's optional "switch to Reading" prompt, sent only when the user clicks it. This is the
+  // single status change the extension can make: Plan to read -> Reading, on the user's own entry.
+  router.post("/library/:titleId/start-reading", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const titleId = z.string().uuid().safeParse(req.params.titleId);
+      if (!titleId.success) throw new HttpError(404, "NOT_FOUND", "Library entry not found");
+      const entry = await prisma.userLibraryEntry.findUnique({
+        where: { userId_titleId: { userId, titleId: titleId.data } },
+        select: { status: true, startedAt: true },
+      });
+      if (!entry) throw new HttpError(404, "NOT_FOUND", "Library entry not found");
+      if (entry.status !== "READING") {
+        if (entry.status !== "PLAN_TO_READ") {
+          throw new HttpError(409, "STATUS_CHANGED", "This title's status is no longer Plan to read.");
+        }
+        const { count } = await prisma.userLibraryEntry.updateMany({
+          where: { userId, titleId: titleId.data, status: "PLAN_TO_READ" },
+          data: { status: "READING", startedAt: entry.startedAt ?? new Date() },
+        });
+        if (count === 0) throw new HttpError(409, "STATUS_CHANGED", "This title's status is no longer Plan to read.");
+      }
+      const updated = await prisma.userLibraryEntry.findUniqueOrThrow({
+        where: { userId_titleId: { userId, titleId: titleId.data } },
+        include: libraryInclude,
+      });
+      res.json({ entry: presentLibraryEntry(updated) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // "Disconnect" in the popup: the device revokes its own token.
   router.post("/disconnect", ...device, async (req, res, next) => {
     try {

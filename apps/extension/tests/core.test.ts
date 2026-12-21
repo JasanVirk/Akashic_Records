@@ -182,7 +182,7 @@ describe("core: a reading page", () => {
   it("records progress automatically when the backend applies it, sending only key and chapter", async () => {
     const api = pageApi(async () => ok({}));
     const core = createCore({ store: connected(), api });
-    expect(await core.pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "RECORDED", result: "APPLIED", title: { id: "t1", mainTitle: "Tower of Ash" }, chapter: "Chapter 12", previous: "11" });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "RECORDED", result: "APPLIED", title: { id: "t1", mainTitle: "Tower of Ash" }, chapter: "Chapter 12", previous: "11", status: null });
     expect(api.progress).toHaveBeenCalledWith("akd_x", { source: "dummy-reader", sourceTitleKey: "tower-of-ash", chapterLabel: "Chapter 12", confirm: undefined });
   });
   it("reports 'already up to date' without changing anything", async () => {
@@ -299,5 +299,37 @@ describe("core: a reading page", () => {
     expect(await core.handle({ type: "SEARCH_TITLES", q: " a " })).toMatchObject({ ok: false, error: { code: "INVALID_SEARCH" } });
     expect(await core.handle({ type: "SEARCH_TITLES", q: " Tower " })).toMatchObject({ ok: true });
     expect(api.searchTitles).toHaveBeenCalledWith("akd_x", "Tower");
+  });
+});
+
+describe("core: optional switch to Reading", () => {
+  const rec = (status: string) => async () => ({ ...ok({}), entry: { status } });
+  it("remembers the status the backend reported, and does not switch by itself", async () => {
+    const api = pageApi(rec("PLAN_TO_READ"), { startReading: vi.fn(async () => ({ entry: { status: "READING" } })) });
+    const core = createCore({ store: connected(), api });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toMatchObject({ kind: "RECORDED", status: "PLAN_TO_READ" });
+    expect(api.startReading).not.toHaveBeenCalled();
+  });
+  it("switches only on the user's click, once", async () => {
+    const api = pageApi(rec("PLAN_TO_READ"), { startReading: vi.fn(async () => ({ entry: { status: "READING" } })) });
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter());
+    expect(await core.handle({ type: "START_READING", tabId: 1 })).toMatchObject({ ok: true, pending: { kind: "RECORDED", status: "READING" } });
+    expect(api.startReading).toHaveBeenCalledWith("akd_x", "t1");
+    await core.handle({ type: "START_READING", tabId: 1 });
+    expect(api.startReading).toHaveBeenCalledTimes(1); // already Reading: nothing more is sent
+  });
+  it("does nothing for other statuses and is stale without a recorded page", async () => {
+    const api = pageApi(rec("ON_HOLD"), { startReading: vi.fn() });
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter());
+    await core.handle({ type: "START_READING", tabId: 1 });
+    expect(api.startReading).not.toHaveBeenCalled();
+    expect(await core.handle({ type: "START_READING", tabId: 9 })).toMatchObject({ ok: false, error: { code: "STALE" } });
+  });
+  it("accepts the message only with a tab id", async () => {
+    const { parsePopupMessage } = await import("../src/messages.js");
+    expect(parsePopupMessage({ type: "START_READING", tabId: 2 })).toEqual({ type: "START_READING", tabId: 2 });
+    expect(parsePopupMessage({ type: "START_READING" })).toBeNull();
   });
 });

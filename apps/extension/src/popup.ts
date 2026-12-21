@@ -159,6 +159,12 @@ function pagePanel(tabId: number, pending: Pending): HTMLElement {
         h("p", {}, `${pending.title.mainTitle}: ${pending.chapter}`),
         pending.result === "APPLIED" && pending.previous ? h("p", { class: "muted" }, `Was: ${pending.previous}`) : "",
       );
+      if (pending.status === "PLAN_TO_READ") {
+        panel.append(
+          h("p", {}, "This title is marked Plan to read. Switch it to Reading?"),
+          btn("Switch to Reading", (b) => void apply({ type: "START_READING", tabId }, b)),
+        );
+      }
       break;
     case "NEEDS_LINK": {
       const q = h("input", { "aria-label": "Search the catalogue", value: pending.ctx.seriesTitle, maxlength: "100" }) as HTMLInputElement;

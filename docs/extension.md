@@ -64,7 +64,7 @@ HTML. The extension never changes a page.
   then asks which status to add it with.
 - If a page cannot be read (missing headings, changed layout) or its URL and heading disagree,
   nothing is sent. You choose a chapter, or use the manual update in the popup.
-- Progress events never change a title's status.
+- Progress events never change a title's status. The popup only offers, on a Plan to read title, a button to switch it to Reading; it changes only when you click it.
 
 ## Tests
 

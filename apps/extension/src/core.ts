@@ -84,7 +84,7 @@ export function createCore(deps: {
         case "NEEDS_CONFIRMATION":
           return { kind: "NEEDS_CONFIRMATION", ctx, reason: r.reason, title: r.title, current: r.current, incoming: r.incoming };
         default:
-          return { kind: "RECORDED", result: r.result, title: r.title, chapter: r.incoming, previous: r.current };
+          return { kind: "RECORDED", result: r.result, title: r.title, chapter: r.incoming, previous: r.current, status: r.entry?.status ?? null };
       }
     } catch (e) {
       if (e instanceof ApiError && e.code === "TOKEN_INVALID") {
@@ -223,6 +223,13 @@ export function createCore(deps: {
           return step(message.tabId, "AMBIGUOUS", async (p, token) => {
             if (!p.ctx.candidates?.includes(message.chapter)) return { kind: "AMBIGUOUS", ctx: p.ctx };
             return evaluate({ ...p.ctx, chapter: message.chapter }, token);
+          });
+        case "START_READING":
+          // Optional prompt, shown only for a title that is Plan to read; runs only on the click.
+          return step(message.tabId, "RECORDED", async (p, token) => {
+            if (p.status !== "PLAN_TO_READ") return p;
+            const { entry } = await api.startReading(token, p.title.id);
+            return { ...p, status: entry.status };
           });
         case "DISMISS":
           await setPending(message.tabId, null);

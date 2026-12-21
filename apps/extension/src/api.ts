@@ -41,6 +41,7 @@ export type ProgressReply =
       title: { id: string; mainTitle: string };
       current: string | null;
       incoming: string;
+      entry?: { status: string };
     };
 
 interface CallInit {
@@ -98,6 +99,8 @@ export function createApi(origin: string, fetchImpl: typeof fetch = (...a) => fe
       call<{ results: TitleSuggestion[] }>(`/titles/search?q=${encodeURIComponent(q)}`, { token }),
     putLink: (token: string, body: { source: string; sourceTitleKey: string; titleId: string }) =>
       call<unknown>("/links", { method: "PUT", token, body }),
+    startReading: (token: string, titleId: string) =>
+      call<{ entry: ContinueEntry }>(`/library/${encodeURIComponent(titleId)}/start-reading`, { method: "POST", token }),
     addToLibrary: (token: string, titleId: string, status: string) =>
       call<unknown>("/library", { method: "POST", token, body: { titleId, status } }),
     disconnect: (token: string) => call<void>("/disconnect", { method: "POST", token }),

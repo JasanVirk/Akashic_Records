@@ -122,10 +122,16 @@ test("reading on the dummy site: link, add, record, confirm, and every fallback"
   await expect(popup.getByText("Add to your library?")).toBeVisible();
   expect(await prisma.extensionTitleLink.count()).toBe(1);
   expect(await entry(user.id)).toBeNull(); // linked, still not added
-  await popup.getByLabel("Status").selectOption("READING");
+  await popup.getByLabel("Status").selectOption("PLAN_TO_READ");
   await popup.getByRole("button", { name: "Add and record" }).click();
   await expect(popup.getByText("Progress saved")).toBeVisible();
-  expect(await entry(user.id)).toEqual({ status: "READING", lastReadChapterLabel: "Chapter 3" });
+  expect(await entry(user.id)).toEqual({ status: "PLAN_TO_READ", lastReadChapterLabel: "Chapter 3" });
+  // Optional prompt: nothing changes until the button is clicked.
+  await expect(popup.getByText("marked Plan to read")).toBeVisible();
+  expect((await entry(user.id))?.status).toBe("PLAN_TO_READ");
+  await popup.getByRole("button", { name: "Switch to Reading" }).click();
+  await expect(popup.getByText("marked Plan to read")).toBeHidden();
+  expect((await entry(user.id))?.status).toBe("READING");
   await popup.close();
 
   // --- 2. next chapter is recorded automatically; status is left alone ---

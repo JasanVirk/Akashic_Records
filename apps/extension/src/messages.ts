@@ -17,7 +17,8 @@ export type PopupMessage =
   | { type: "ADD_TO_LIBRARY"; tabId: number; status: LibraryStatus }
   | { type: "CONFIRM"; tabId: number }
   | { type: "CHOOSE_CHAPTER"; tabId: number; chapter: string }
-  | { type: "DISMISS"; tabId: number };
+  | { type: "DISMISS"; tabId: number }
+  | { type: "START_READING"; tabId: number };
 
 export type PageMessage = { type: "PAGE_READ"; adapter: string; detection: Detection };
 export type Message = PopupMessage;
@@ -40,7 +41,7 @@ export interface TitleRef {
   mainTitle: string;
 }
 export type Pending =
-  | { kind: "RECORDED"; result: "APPLIED" | "NO_CHANGE"; title: TitleRef; chapter: string; previous: string | null }
+  | { kind: "RECORDED"; result: "APPLIED" | "NO_CHANGE"; title: TitleRef; chapter: string; previous: string | null; status: string | null }
   | { kind: "NEEDS_LINK"; ctx: PageContext }
   | { kind: "NEEDS_ADD"; ctx: PageContext; title: TitleRef }
   | { kind: "NEEDS_CONFIRMATION"; ctx: PageContext; reason: ConfirmReason; title: TitleRef; current: string | null; incoming: string }
@@ -82,6 +83,7 @@ export function parsePopupMessage(raw: unknown): PopupMessage | null {
     case "PAGE":
     case "CONFIRM":
     case "DISMISS":
+    case "START_READING":
       return tab(m.tabId) ? { type: m.type, tabId: m.tabId } : null;
     case "SEARCH_TITLES":
       return str(m.q, 100) ? { type: "SEARCH_TITLES", q: m.q } : null;
