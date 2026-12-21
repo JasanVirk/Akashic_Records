@@ -163,3 +163,15 @@ my reading of the owner's decision and can be changed.
   separate explicit `POST /api/extension/library` (status only, no progress). Progress events never
   change status or started/completed dates. Body is strict, so page content cannot be sent.
   Tests: `tests/extensionProgress.test.ts` (rules table plus route behaviour).
+- **4D done (2026-12-21):** `apps/dummy-reader` (`npm run dev:dummy`, http://localhost:4100, bound
+  to 127.0.0.1, no dependencies beyond Node). Scenario is chosen with `?scenario=` and carried in
+  every link: `normal`, `decimal`, `special`, `unknown`, `ambiguous`, `broken-layout`. Pages are
+  placeholders only: no chapter text, no images, no scripts (CSP `default-src 'none'`). Each chapter
+  page also offers previous, next, jump ahead 10, go back 5 and "open this page again", to simulate
+  navigation, duplicates, jumps and backward moves.
+
+  **Adapter contract for this site (what 4F will read, nothing else):** the URL path
+  `/read/<series-slug>/<chapter-slug>`, and the text of `[data-role="series-title"]` and
+  `[data-role="chapter-title"]`. `unknown` provides neither heading; `broken-layout` removes the
+  `data-role` markup; `ambiguous` makes the heading disagree with the URL (the adapter must ask
+  rather than guess). Tests: `apps/dummy-reader/tests/dummyReader.test.ts`.
