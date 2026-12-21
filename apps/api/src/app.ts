@@ -10,6 +10,7 @@ import { authRouter, type AuthRouteOptions } from "./routes/auth.js";
 import { adminProvidersRouter, type ProviderAdapters } from "./routes/adminProviders.js";
 import { coversRouter, type CoverOptions } from "./routes/covers.js";
 import { insightsRouter } from "./routes/insights.js";
+import { extensionRouter } from "./routes/extension.js";
 import { libraryRouter } from "./routes/library.js";
 import { libraryTransferRouter } from "./routes/libraryTransfer.js";
 import { adminCatalogueRouter } from "./routes/adminCatalogue.js";
@@ -25,6 +26,7 @@ export interface AppOptions extends AuthRouteOptions {
   covers?: CoverOptions;
   storyFinder?: StoryFinderOptions;
   transferRateLimitMax?: number;
+  connectRateLimitMax?: number;
 }
 
 export function createApp(opts: AppOptions) {
@@ -47,6 +49,7 @@ export function createApp(opts: AppOptions) {
   app.use("/api/auth", authRouter(prisma, opts));
   app.use("/api/users", usersRouter(prisma));
   app.use("/api/library", libraryRouter(prisma));
+  app.use("/api/extension", extensionRouter(prisma, { connectRateLimitMax: opts.connectRateLimitMax }));
   app.use("/api/library-transfer", libraryTransferRouter(prisma, opts.transferRateLimitMax));
   app.use("/api/insights", insightsRouter(prisma));
   app.use("/api/title-suggestions", suggestionsRouter(prisma));

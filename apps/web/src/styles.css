@@ -365,3 +365,10 @@ table.plain {
   display: block;
   overflow-x: auto;
 }
+
+.code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  user-select: all;
+}

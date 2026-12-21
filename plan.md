@@ -1465,6 +1465,24 @@ Build a multi-title reading companion for Akashic Records.
   content.
 - Permissions and privacy behaviour are documented.
 
+### Agreed design decisions (owner, 2026-12-21)
+
+Full design: `docs/extension-design.md`. Implementation has not started and waits for the owner's
+approval of that document's implementation breakdown. Phase 5 is not started.
+
+- Authentication: one-time connection code exchanged for revocable device tokens; tokens hashed in
+  the database, scoped to library operations, revocable per device, expiring after 90 days of
+  inactivity.
+- Progress rules: forward jumps of more than 5 chapters need confirmation; every backward change
+  needs confirmation; labels that cannot be compared reliably need confirmation rather than a guess.
+- The real reading website stays undecided. A configurable dummy reading site (normal, decimal,
+  special, unknown, ambiguous cases) is built and fully tested first; a real site is assessed
+  (terms, permission, technical compatibility) only afterwards.
+- The manual progress fallback is preserved; no chapter text, images or other reading content is
+  read or sent; permissions are minimal; Chrome and Edge are supported where possible; the backend
+  is the source of truth; unknown titles are never associated and titles are never added to a
+  library silently.
+
 ## Phase 5 --- Optional visual search
 
 Not committed. Only consider if time, reliable image rights, and

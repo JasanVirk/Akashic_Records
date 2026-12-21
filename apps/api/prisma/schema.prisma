@@ -95,6 +95,8 @@ model User {
   updatedAt         DateTime          @updatedAt @map("updated_at")
 
   sessions     Session[]
+  connectionCodes ExtensionConnectionCode[]
+  deviceTokens    DeviceToken[]
   library      UserLibraryEntry[]
   suggestions  TitleSuggestion[]  @relation("SubmittedBy")
   reviewed     TitleSuggestion[]  @relation("ReviewedBy")
@@ -118,6 +120,39 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+// One-time code the user creates on the website and pastes into the extension. Only a hash is
+// stored. It is single use and short lived.
+model ExtensionConnectionCode {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  codeHash  String    @unique @map("code_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("extension_connection_codes")
+}
+
+// A connected extension. Only a hash of the bearer token is stored. Valid until revoked, or until
+// 90 days pass without use. Works on library operations only (see routes/extension.ts).
+model DeviceToken {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  label      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
 }
 
 model Title {

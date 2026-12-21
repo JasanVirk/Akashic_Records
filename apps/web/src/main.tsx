@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
+import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LibraryTransferPage } from "./pages/LibraryTransferPage";
 import { AdminImportPage } from "./pages/AdminImportPage";
@@ -37,6 +38,7 @@ function Header() {
             <a href="#/library">My library</a>
             <a href="#/library/transfer">Import / export</a>
             <a href="#/suggest">Suggest</a>
+            <a href="#/extensions">Extensions</a>
             {user.role === "ADMIN" && (
               <>
                 <a href="#/admin">Suggestions</a>
@@ -70,6 +72,7 @@ function Routes() {
   if (path === "/admin/import") return <AdminImportPage />;
   if (path === "/admin/catalogue") return <AdminCataloguePage />;
   if (path === "/admin") return <AdminPage />;
+  if (path === "/extensions") return <ExtensionsPage />;
   if (path === "/library/transfer") return <LibraryTransferPage />;
   if (path === "/library") return <LibraryPage />;
   const m = /^\/title\/([^/]+)$/.exec(path);
