@@ -189,3 +189,28 @@ my reading of the owner's decision and can be changed.
   `--load-extension` switch, so the same test cannot be automated in Chrome; the extension uses
   only `chrome.storage`, `chrome.runtime` and standard MV3, and should be loaded manually in Chrome
   ("Load unpacked") to confirm. This is not yet verified.
+- **4F done (2026-12-21):** detection on the dummy site. A single content script
+  (`content-dummy.js`, manifest match `http://localhost:4100/read/*` only, configurable with
+  `AKASHIC_DUMMY_ORIGIN`) runs `src/adapter.ts`, which reads only the URL path and the text of the
+  two `data-role` headings, and reports the result to the service worker. The content script makes
+  no network calls, uses no storage and never changes the page. The match pattern is not a host
+  permission, so it gives no network access to the site.
+  - **Adapter outcomes:** `CHAPTER` (URL and heading agree), `AMBIGUOUS` (they name different
+    chapters: nothing is sent, the user chooses between the offered readings), `UNRECOGNISED`
+    (missing headings, broken layout, other pages: nothing is sent, the manual update still works).
+  - **Service worker:** accepts a page report only from a content script (a sender with a tab and
+    not an extension page), only from the adapter's own origin, and rebuilds the message field by
+    field. Popup actions are a separate message set. The backend still decides every change.
+  - **Flow:** the page is reported to `POST /api/extension/progress`. `APPLIED` and `NO_CHANGE` show
+    in the popup and as a tick on the toolbar badge. `NEEDS_LINK` shows a title search prefilled with
+    the series name; the link is saved only when the user picks a title. `NEEDS_ADD` asks which
+    status to add the title with; it is added only on that click. `NEEDS_CONFIRMATION` (jump over 5,
+    backward, or not comparable) shows the saved and incoming chapter and applies only on an
+    explicit "Update", sent with the progress the user was shown. "Not now" leaves everything
+    unchanged. A question waits per tab in session storage (cleared when the tab closes or the
+    browser quits) and the badge shows "!" while one is pending.
+  - **Sent to the server:** only the site id, the series key, and the chapter label. The series
+    title is used only to prefill the search box in the popup.
+  - Tests: `tests/adapter.test.ts`, the page section of `tests/core.test.ts`, manifest checks for
+    the content script, and `e2e/extensionDetection.spec.ts` (real Edge, real dummy site and API,
+    all six scenarios, network check that nothing left the allowed hosts).

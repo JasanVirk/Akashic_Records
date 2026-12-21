@@ -19,6 +19,30 @@ export interface ContinueEntry {
   coverUrl: string | null;
 }
 
+export interface TitleSuggestion {
+  id: string;
+  mainTitle: string;
+  formatType: string | null;
+  inLibrary: boolean;
+}
+
+export type ProgressReply =
+  | { result: "NEEDS_LINK"; incoming: string }
+  | { result: "NEEDS_ADD"; title: { id: string; mainTitle: string }; incoming: string }
+  | {
+      result: "NEEDS_CONFIRMATION";
+      reason: "JUMP" | "BACKWARD" | "NOT_COMPARABLE";
+      title: { id: string; mainTitle: string };
+      current: string | null;
+      incoming: string;
+    }
+  | {
+      result: "APPLIED" | "NO_CHANGE";
+      title: { id: string; mainTitle: string };
+      current: string | null;
+      incoming: string;
+    };
+
 interface CallInit {
   method?: string;
   token?: string;
@@ -66,6 +90,16 @@ export function createApi(origin: string, fetchImpl: typeof fetch = (...a) => fe
         token,
         body: { progress },
       }),
+    progress: (
+      token: string,
+      body: { source: string; sourceTitleKey: string; chapterLabel: string; confirm?: { current: string | null } },
+    ) => call<ProgressReply>("/progress", { method: "POST", token, body }),
+    searchTitles: (token: string, q: string) =>
+      call<{ results: TitleSuggestion[] }>(`/titles/search?q=${encodeURIComponent(q)}`, { token }),
+    putLink: (token: string, body: { source: string; sourceTitleKey: string; titleId: string }) =>
+      call<unknown>("/links", { method: "PUT", token, body }),
+    addToLibrary: (token: string, titleId: string, status: string) =>
+      call<unknown>("/library", { method: "POST", token, body: { titleId, status } }),
     disconnect: (token: string) => call<void>("/disconnect", { method: "POST", token }),
   };
 }

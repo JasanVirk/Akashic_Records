@@ -36,6 +36,13 @@ export default defineConfig({
       },
     },
     {
+      // The dummy reading site used to test the browser extension (placeholder pages only).
+      command: "npm run start -w @akashic/dummy-reader",
+      url: "http://localhost:4100/",
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
       command: "npm run dev -w @akashic/web",
       url: "http://localhost:5173",
       reuseExistingServer: false,

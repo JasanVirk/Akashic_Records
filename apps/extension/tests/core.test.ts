@@ -170,3 +170,134 @@ describe("message validation", () => {
     expect(parseMessage("STATE")).toBeNull();
   });
 });
+
+// ---- reading pages (4F) ----
+const ok = (over: object) => ({ result: "APPLIED", title: { id: "t1", mainTitle: "Tower of Ash" }, current: "11", incoming: "Chapter 12", ...over });
+const chapter = (c = "Chapter 12") => ({ kind: "CHAPTER" as const, seriesKey: "tower-of-ash", seriesTitle: "Tower of Ash", chapter: c });
+const pageApi = (progress: (...a: unknown[]) => unknown, extra: Record<string, unknown> = {}) =>
+  fakeApi({ progress: vi.fn(progress), putLink: vi.fn(async () => ({})), addToLibrary: vi.fn(async () => ({})), searchTitles: vi.fn(async () => ({ results: [] })), ...extra });
+const connected = () => memoryStore({ token: "akd_x", displayName: "Al" });
+
+describe("core: a reading page", () => {
+  it("records progress automatically when the backend applies it, sending only key and chapter", async () => {
+    const api = pageApi(async () => ok({}));
+    const core = createCore({ store: connected(), api });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "RECORDED", result: "APPLIED", title: { id: "t1", mainTitle: "Tower of Ash" }, chapter: "Chapter 12", previous: "11" });
+    expect(api.progress).toHaveBeenCalledWith("akd_x", { source: "dummy-reader", sourceTitleKey: "tower-of-ash", chapterLabel: "Chapter 12", confirm: undefined });
+  });
+  it("reports 'already up to date' without changing anything", async () => {
+    const core = createCore({ store: connected(), api: pageApi(async () => ok({ result: "NO_CHANGE", current: "Chapter 12" })) });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toMatchObject({ kind: "RECORDED", result: "NO_CHANGE" });
+  });
+  it("makes no network call when not connected", async () => {
+    const api = pageApi(async () => ok({}));
+    expect(await createCore({ store: memoryStore(), api }).pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "NOT_CONNECTED" });
+    expect(api.progress).not.toHaveBeenCalled();
+  });
+  it("ignores unknown adapters", async () => {
+    const api = pageApi(async () => ok({}));
+    expect(await createCore({ store: connected(), api }).pageRead(1, "other-site", chapter())).toBeNull();
+    expect(api.progress).not.toHaveBeenCalled();
+  });
+  it("an unreadable page is remembered as such and nothing is sent", async () => {
+    const api = pageApi(async () => ok({}));
+    const core = createCore({ store: connected(), api });
+    expect(await core.pageRead(1, "dummy-reader", { kind: "UNRECOGNISED", reason: "no" })).toEqual({ kind: "UNRECOGNISED", reason: "no" });
+    expect(api.progress).not.toHaveBeenCalled();
+  });
+  it("an ambiguous page asks first and sends nothing until the user picks one of the offered chapters", async () => {
+    const api = pageApi(async () => ok({ incoming: "12" }));
+    const core = createCore({ store: connected(), api });
+    const amb = { kind: "AMBIGUOUS" as const, seriesKey: "ash", seriesTitle: "Ash", candidates: ["Chapter 13", "12"] };
+    expect(await core.pageRead(1, "dummy-reader", amb)).toMatchObject({ kind: "AMBIGUOUS" });
+    expect(api.progress).not.toHaveBeenCalled();
+    // A chapter that was not offered is not accepted.
+    expect(await core.handle({ type: "CHOOSE_CHAPTER", tabId: 1, chapter: "Chapter 99" })).toMatchObject({ ok: true, pending: { kind: "AMBIGUOUS" } });
+    expect(api.progress).not.toHaveBeenCalled();
+    expect(await core.handle({ type: "CHOOSE_CHAPTER", tabId: 1, chapter: "12" })).toMatchObject({ ok: true, pending: { kind: "RECORDED" } });
+    expect(api.progress).toHaveBeenCalledWith("akd_x", expect.objectContaining({ sourceTitleKey: "ash", chapterLabel: "12" }));
+  });
+  it("walks link -> add -> record, each step only on the user's action", async () => {
+    let state = "link";
+    const api = pageApi(async () => (state === "link" ? { result: "NEEDS_LINK", incoming: "Chapter 3" } : state === "add" ? { result: "NEEDS_ADD", title: { id: "t1", mainTitle: "Tower of Ash" }, incoming: "Chapter 3" } : ok({ current: null, incoming: "Chapter 3" })));
+    const core = createCore({ store: connected(), api });
+    expect(await core.pageRead(7, "dummy-reader", chapter("Chapter 3"))).toMatchObject({ kind: "NEEDS_LINK" });
+    expect(api.putLink).not.toHaveBeenCalled();
+    state = "add";
+    expect(await core.handle({ type: "LINK", tabId: 7, titleId: "t1" })).toMatchObject({ ok: true, pending: { kind: "NEEDS_ADD" } });
+    expect(api.putLink).toHaveBeenCalledWith("akd_x", { source: "dummy-reader", sourceTitleKey: "tower-of-ash", titleId: "t1" });
+    expect(api.addToLibrary).not.toHaveBeenCalled();
+    state = "done";
+    expect(await core.handle({ type: "ADD_TO_LIBRARY", tabId: 7, status: "PLAN_TO_READ" })).toMatchObject({ ok: true, pending: { kind: "RECORDED" } });
+    expect(api.addToLibrary).toHaveBeenCalledWith("akd_x", "t1", "PLAN_TO_READ");
+  });
+  it("carries on when the title was added elsewhere in the meantime", async () => {
+    const api = pageApi(async (_t, b: unknown) => ((b as { confirm?: unknown }).confirm === undefined && api.addToLibrary.mock.calls.length === 0 ? { result: "NEEDS_ADD", title: { id: "t1", mainTitle: "T" }, incoming: "1" } : ok({})), {
+      addToLibrary: vi.fn(async () => { throw new ApiError(409, "ALREADY_IN_LIBRARY", "x"); }),
+    });
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter("1"));
+    expect(await core.handle({ type: "ADD_TO_LIBRARY", tabId: 1, status: "READING" })).toMatchObject({ ok: true, pending: { kind: "RECORDED" } });
+  });
+  it("applies a risky change only after confirm, tied to the progress that was shown", async () => {
+    const api = pageApi(async (_t, b: unknown) =>
+      (b as { confirm?: unknown }).confirm ? ok({ current: "3", incoming: "Chapter 20" }) : { result: "NEEDS_CONFIRMATION", reason: "JUMP", title: { id: "t1", mainTitle: "T" }, current: "3", incoming: "Chapter 20" });
+    const core = createCore({ store: connected(), api });
+    expect(await core.pageRead(1, "dummy-reader", chapter("Chapter 20"))).toMatchObject({ kind: "NEEDS_CONFIRMATION", reason: "JUMP", current: "3" });
+    expect(api.progress).toHaveBeenCalledTimes(1); // nothing confirmed yet
+    expect(await core.handle({ type: "CONFIRM", tabId: 1 })).toMatchObject({ ok: true, pending: { kind: "RECORDED", result: "APPLIED" } });
+    expect(api.progress).toHaveBeenLastCalledWith("akd_x", expect.objectContaining({ confirm: { current: "3" } }));
+  });
+  it("dismiss forgets the question; a second confirm is stale and sends nothing", async () => {
+    const api = pageApi(async () => ({ result: "NEEDS_CONFIRMATION", reason: "BACKWARD", title: { id: "t1", mainTitle: "T" }, current: "9", incoming: "2" }));
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter("2"));
+    await core.handle({ type: "DISMISS", tabId: 1 });
+    expect(await core.handle({ type: "CONFIRM", tabId: 1 })).toMatchObject({ ok: false, error: { code: "STALE" } });
+    expect(api.progress).toHaveBeenCalledTimes(1);
+  });
+  it("actions for the wrong kind of question are refused", async () => {
+    const api = pageApi(async () => ok({}));
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter());
+    expect(await core.handle({ type: "LINK", tabId: 1, titleId: "x" })).toMatchObject({ ok: false, error: { code: "STALE" } });
+    expect(await core.handle({ type: "ADD_TO_LIBRARY", tabId: 1, status: "READING" })).toMatchObject({ ok: false });
+    expect(api.putLink).not.toHaveBeenCalled();
+    expect(api.addToLibrary).not.toHaveBeenCalled();
+  });
+  it("questions are per tab", async () => {
+    const api = pageApi(async () => ({ result: "NEEDS_LINK", incoming: "1" }));
+    const core = createCore({ store: connected(), api });
+    await core.pageRead(1, "dummy-reader", chapter("1"));
+    expect(await core.handle({ type: "PAGE", tabId: 1 })).toMatchObject({ pending: { kind: "NEEDS_LINK" } });
+    expect(await core.handle({ type: "PAGE", tabId: 2 })).toEqual({ ok: true, pending: null });
+    await core.forgetTab(1);
+    expect(await core.handle({ type: "PAGE", tabId: 1 })).toEqual({ ok: true, pending: null });
+  });
+  it("a revoked token during a page report clears the token", async () => {
+    const store = connected();
+    const core = createCore({ store, api: pageApi(async () => { throw new ApiError(401, "TOKEN_INVALID", "x"); }) });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "NOT_CONNECTED" });
+    expect(store.data).toEqual({});
+  });
+  it("a network failure is shown, not hidden, and keeps the token", async () => {
+    const store = connected();
+    const core = createCore({ store, api: pageApi(async () => { throw new ApiError(0, "NETWORK", "Could not reach Akashic Records."); }) });
+    expect(await core.pageRead(1, "dummy-reader", chapter())).toEqual({ kind: "ERROR", message: "Could not reach Akashic Records." });
+    expect(store.data.token).toBe("akd_x");
+  });
+  it("tells the badge hook about every change", async () => {
+    const notify = vi.fn();
+    const core = createCore({ store: connected(), api: pageApi(async () => ok({})), notify });
+    await core.pageRead(5, "dummy-reader", chapter());
+    await core.handle({ type: "DISMISS", tabId: 5 });
+    expect(notify.mock.calls.map((c) => [c[0], c[1]?.kind ?? null])).toEqual([[5, "RECORDED"], [5, null]]);
+  });
+  it("title search needs two characters and uses the token", async () => {
+    const api = pageApi(async () => ok({}));
+    const core = createCore({ store: connected(), api });
+    expect(await core.handle({ type: "SEARCH_TITLES", q: " a " })).toMatchObject({ ok: false, error: { code: "INVALID_SEARCH" } });
+    expect(await core.handle({ type: "SEARCH_TITLES", q: " Tower " })).toMatchObject({ ok: true });
+    expect(api.searchTitles).toHaveBeenCalledWith("akd_x", "Tower");
+  });
+});
