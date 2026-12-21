@@ -40,7 +40,6 @@ type U = { cookie: string; csrf: string };
 let tokenA: string;
 let tokenB: string;
 let towerId: string;
-let cafeId: string;
 
 const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 const progress = (t: string, body: object) => request(app).post("/api/extension/progress").set(as(t)).send(body);
@@ -64,7 +63,7 @@ beforeEach(async () => {
   await resetDb();
   await prisma.title.deleteMany();
   towerId = (await prisma.title.create({ data: { mainTitle: "Tower of Ash" } })).id;
-  cafeId = (await prisma.title.create({ data: { mainTitle: "Cafe Moonlight" } })).id;
+  await prisma.title.create({ data: { mainTitle: "Cafe Moonlight" } });
   const a = (await registerUser(app, "a@example.com", "Alice")) as U;
   const b = (await registerUser(app, "b@example.com", "Bob")) as U;
   tokenA = await pair(a);
