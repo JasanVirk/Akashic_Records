@@ -175,3 +175,17 @@ my reading of the owner's decision and can be changed.
   `[data-role="chapter-title"]`. `unknown` provides neither heading; `broken-layout` removes the
   `data-role` markup; `ambiguous` makes the heading disagree with the URL (the adapter must ask
   rather than guess). Tests: `apps/dummy-reader/tests/dummyReader.test.ts`.
+- **4E done (2026-12-21):** `apps/extension` (build: `npm run build:extension`, output
+  `apps/extension/dist`, load unpacked). Manifest V3 with permissions `["storage"]` and one host
+  permission, the API origin (`AKASHIC_API_ORIGIN`, default `http://localhost:4000`). No content
+  script yet (4F). The service worker owns the token and all network calls; the popup only sends
+  validated messages. Popup: connect with a code, Continue Reading list, manual chapter update per
+  title (the preserved fallback), refresh, disconnect. A rejected token (revoked or expired) is
+  forgotten and the popup asks to connect again. Backend additions: `PATCH
+  /api/extension/library/:titleId` (manual progress, own entries only, status untouched) and
+  `POST /api/extension/disconnect`. Tests: `apps/extension/tests` (client, core logic, manifest and
+  privacy checks) and `e2e/extension.spec.ts`, which loads the real built extension into Edge.
+  **Browser support:** verified automatically in Edge. Chrome 159 no longer honours the
+  `--load-extension` switch, so the same test cannot be automated in Chrome; the extension uses
+  only `chrome.storage`, `chrome.runtime` and standard MV3, and should be loaded manually in Chrome
+  ("Load unpacked") to confirm. This is not yet verified.

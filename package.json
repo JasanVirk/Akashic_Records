@@ -9,13 +9,14 @@
   "scripts": {
     "dev:api": "npm run dev -w @akashic/api",
     "dev:web": "npm run dev -w @akashic/web",
-    "build": "npm run build -w @akashic/shared && npm run build -w @akashic/api && npm run build -w @akashic/web && npm run build -w @akashic/dummy-reader",
-    "test": "npm run test -w @akashic/shared && npm run test -w @akashic/api && npm run test -w @akashic/dummy-reader",
+    "build": "npm run build -w @akashic/shared && npm run build -w @akashic/api && npm run build -w @akashic/web && npm run build -w @akashic/dummy-reader && npm run build -w @akashic/extension",
+    "test": "npm run test -w @akashic/shared && npm run test -w @akashic/api && npm run test -w @akashic/dummy-reader && npm run test -w @akashic/extension",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "e2e": "playwright test",
-    "dev:dummy": "npm run dev -w @akashic/dummy-reader"
+    "dev:dummy": "npm run dev -w @akashic/dummy-reader",
+    "build:extension": "npm run build -w @akashic/extension"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

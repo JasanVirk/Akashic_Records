@@ -177,3 +177,44 @@ describe("title links", () => {
     expect(await prisma.extensionTitleLink.count()).toBe(0);
   });
 });
+
+describe("manual progress fallback and disconnect", () => {
+  const patch = (t: string, titleId: string, body: object) =>
+    request(app).patch(`/api/extension/library/${titleId}`).set(as(t)).send(body);
+  const addEntry = async (email: string, data: object = {}) =>
+    prisma.userLibraryEntry.create({
+      data: { userId: await userId(email), titleId: towerId, status: "ON_HOLD", ...data },
+    });
+
+  it("sets progress on the user's own entry, any label, backwards allowed, status untouched", async () => {
+    await addEntry("a@example.com", { lastReadChapterLabel: "50", lastReadChapterSortValue: 50 });
+    const back = await patch(tokenA, towerId, { progress: "12" });
+    expect(back.status).toBe(200);
+    expect(back.body.entry).toMatchObject({ lastReadChapterLabel: "12", lastReadChapterSortValue: 12, status: "ON_HOLD" });
+    const special = await patch(tokenA, towerId, { progress: "Side Story 3" });
+    expect(special.body.entry).toMatchObject({ lastReadChapterLabel: "Side Story 3", lastReadChapterSortValue: null });
+  });
+
+  it("never touches another user's entry or creates one", async () => {
+    await addEntry("b@example.com", { lastReadChapterLabel: "9", lastReadChapterSortValue: 9 });
+    expect((await patch(tokenA, towerId, { progress: "20" })).status).toBe(404);
+    expect((await prisma.userLibraryEntry.findFirstOrThrow()).lastReadChapterLabel).toBe("9");
+    expect(await prisma.userLibraryEntry.count()).toBe(1);
+  });
+
+  it("validates the id and the body, and needs a token", async () => {
+    await addEntry("a@example.com");
+    expect((await patch(tokenA, "not-a-uuid", { progress: "1" })).status).toBe(404);
+    expect((await patch(tokenA, towerId, { progress: "   " })).body.error.code).toBe("INVALID_CHAPTER");
+    expect((await patch(tokenA, towerId, { progress: "1", status: "COMPLETED" })).status).toBe(400);
+    expect((await patch(tokenA, towerId, {})).status).toBe(400);
+    expect((await request(app).patch(`/api/extension/library/${towerId}`).send({ progress: "1" })).status).toBe(401);
+  });
+
+  it("disconnect revokes this device's token only", async () => {
+    expect((await request(app).post("/api/extension/disconnect").set(as(tokenA))).status).toBe(204);
+    expect((await get("/me", tokenA)).status).toBe(401);
+    expect((await get("/me", tokenB)).status).toBe(200);
+    expect((await request(app).post("/api/extension/disconnect")).status).toBe(401);
+  });
+});

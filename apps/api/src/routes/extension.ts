@@ -74,6 +74,7 @@ const progressSchema = z
     confirm: z.object({ current: z.string().max(100).nullable() }).strict().optional(),
   })
   .strict();
+const manualProgressSchema = z.object({ progress: z.string().max(200) }).strict();
 const addSchema = z
   .object({ titleId: z.string().uuid(), status: z.nativeEnum(LibraryStatus) })
   .strict();
@@ -408,6 +409,53 @@ export function extensionRouter(prisma: PrismaClient, opts: ExtensionRouteOption
           throw e;
         });
       res.status(201).json({ entry: presentLibraryEntry(entry) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Manual progress fallback: the user typed a chapter in the popup. This is an explicit action,
+  // so it behaves like the website's own progress update (any label, backwards allowed). It only
+  // touches an entry the token's user already has, and never changes the status.
+  router.patch("/library/:titleId", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const titleId = z.string().uuid().safeParse(req.params.titleId);
+      if (!titleId.success) throw new HttpError(404, "NOT_FOUND", "Library entry not found");
+      const body = manualProgressSchema.parse(req.body);
+      let parsed: { label: string; sortValue: number | null };
+      try {
+        parsed = parseChapterLabel(body.progress);
+      } catch {
+        throw new HttpError(400, "INVALID_CHAPTER", "The chapter label is not usable");
+      }
+      const { count } = await prisma.userLibraryEntry.updateMany({
+        where: { userId, titleId: titleId.data },
+        data: {
+          lastReadChapterLabel: parsed.label,
+          lastReadChapterSortValue: parsed.sortValue,
+          lastProgressUpdatedAt: new Date(),
+        },
+      });
+      if (count === 0) throw new HttpError(404, "NOT_FOUND", "Library entry not found");
+      const entry = await prisma.userLibraryEntry.findUniqueOrThrow({
+        where: { userId_titleId: { userId, titleId: titleId.data } },
+        include: libraryInclude,
+      });
+      res.json({ entry: presentLibraryEntry(entry) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // "Disconnect" in the popup: the device revokes its own token.
+  router.post("/disconnect", ...device, async (req, res, next) => {
+    try {
+      await prisma.deviceToken.update({
+        where: { id: req.device!.id },
+        data: { revokedAt: new Date() },
+      });
+      res.status(204).end();
     } catch (err) {
       next(err);
     }
