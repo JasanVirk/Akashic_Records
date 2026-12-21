@@ -154,3 +154,12 @@ my reading of the owner's decision and can be changed.
   title to a library. The allowed reading sites are an allow-list (`SUPPORTED_SOURCES`, currently
   only `dummy-reader`); a real site is added only after the owner approves it. Search escapes LIKE
   wildcards. Tests: `tests/extensionApi.test.ts`.
+- **4C done (2026-12-21):** `src/extension/progress.ts` (pure rules, `JUMP_THRESHOLD = 5`) and
+  `POST /api/extension/progress`. Results: `APPLIED`, `NO_CHANGE`, `NEEDS_CONFIRMATION`
+  (`reason`: `JUMP`, `BACKWARD`, `NOT_COMPARABLE`), `NEEDS_LINK`, `NEEDS_ADD`. A risky change is
+  applied only by a second request with `confirm: { current }`, where `current` is the recorded
+  label the user was shown; if the recorded progress changed since, the server asks again. Writes
+  are conditional on the recorded label, so simultaneous events apply once. Adding a title is the
+  separate explicit `POST /api/extension/library` (status only, no progress). Progress events never
+  change status or started/completed dates. Body is strict, so page content cannot be sent.
+  Tests: `tests/extensionProgress.test.ts` (rules table plus route behaviour).

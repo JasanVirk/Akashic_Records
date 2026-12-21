@@ -1,4 +1,5 @@
-import type { PrismaClient } from "@prisma/client";
+import { LibraryStatus, type PrismaClient } from "@prisma/client";
+import { parseChapterLabel } from "@akashic/shared";
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import {
   findDevice,
   type DeviceWithUser,
 } from "../extension/tokens.js";
+import { decideProgress } from "../extension/progress.js";
 
 // Extension connection and device management.
 //
@@ -61,6 +63,19 @@ const searchQuery = z.object({ q: z.string().trim().min(2).max(100) });
 const linkLookup = z.object({ source: source.optional(), key: sourceTitleKey.optional() });
 const linkSchema = z
   .object({ source, sourceTitleKey, titleId: z.string().uuid() })
+  .strict();
+
+const progressSchema = z
+  .object({
+    source,
+    sourceTitleKey,
+    chapterLabel: z.string().max(200),
+    // The user's explicit OK for a risky change, tied to the progress they were shown.
+    confirm: z.object({ current: z.string().max(100).nullable() }).strict().optional(),
+  })
+  .strict();
+const addSchema = z
+  .object({ titleId: z.string().uuid(), status: z.nativeEnum(LibraryStatus) })
   .strict();
 
 const limiter = (limit: number) =>
@@ -270,6 +285,129 @@ export function extensionRouter(prisma: PrismaClient, opts: ExtensionRouteOption
         select: linkSelect,
       });
       res.json({ link: await presentLink(userId, link) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- reading progress ----
+  // The extension reports what the page shows; the backend decides (see extension/progress.ts).
+  // Nothing is linked or added here: an unknown title answers NEEDS_LINK, a title that is not in
+  // the library answers NEEDS_ADD, and a risky change answers NEEDS_CONFIRMATION. Only a second,
+  // explicit request carrying `confirm` applies a risky change.
+  router.post("/progress", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const body = progressSchema.parse(req.body);
+      let incoming: { label: string; sortValue: number | null };
+      try {
+        incoming = parseChapterLabel(body.chapterLabel);
+      } catch {
+        throw new HttpError(400, "INVALID_CHAPTER", "The chapter label is not usable");
+      }
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const link = await prisma.extensionTitleLink.findUnique({
+          where: {
+            userId_source_sourceTitleKey: {
+              userId,
+              source: body.source,
+              sourceTitleKey: body.sourceTitleKey,
+            },
+          },
+          select: { title: { select: { id: true, mainTitle: true } } },
+        });
+        if (!link) return void res.json({ result: "NEEDS_LINK", incoming: incoming.label });
+        const title = link.title;
+
+        const entry = await prisma.userLibraryEntry.findUnique({
+          where: { userId_titleId: { userId, titleId: title.id } },
+          include: libraryInclude,
+        });
+        if (!entry) return void res.json({ result: "NEEDS_ADD", title, incoming: incoming.label });
+
+        const current = entry.lastReadChapterLabel;
+        const decision = decideProgress(
+          { label: current, sort: entry.lastReadChapterSortValue?.toNumber() ?? null },
+          { label: incoming.label, sort: incoming.sortValue },
+        );
+        if (decision.kind === "NO_CHANGE") {
+          return void res.json({
+            result: "NO_CHANGE",
+            title,
+            current,
+            incoming: incoming.label,
+            entry: presentLibraryEntry(entry),
+          });
+        }
+        // Confirmation only counts if it refers to the progress the user was shown. If the
+        // recorded progress changed since (for example on the website), ask again.
+        if (decision.kind === "CONFIRM" && body.confirm?.current !== current) {
+          return void res.json({
+            result: "NEEDS_CONFIRMATION",
+            reason: decision.reason,
+            title,
+            current,
+            incoming: incoming.label,
+          });
+        }
+
+        // Apply only if nobody changed the entry in the meantime.
+        const now = new Date();
+        const { count } = await prisma.userLibraryEntry.updateMany({
+          where: { userId, titleId: title.id, lastReadChapterLabel: current },
+          data: {
+            lastReadChapterLabel: incoming.label,
+            lastReadChapterSortValue: incoming.sortValue,
+            lastProgressUpdatedAt: now,
+          },
+        });
+        if (count === 0) continue;
+        const updated = await prisma.userLibraryEntry.findUniqueOrThrow({
+          where: { userId_titleId: { userId, titleId: title.id } },
+          include: libraryInclude,
+        });
+        return void res.json({
+          result: "APPLIED",
+          title,
+          current,
+          incoming: incoming.label,
+          entry: presentLibraryEntry(updated),
+        });
+      }
+      throw new HttpError(409, "CONFLICT", "Your progress changed while updating. Please try again.");
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Adds a title to the library, only when the user chooses to in the popup. No progress is set.
+  router.post("/library", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const body = addSchema.parse(req.body);
+      if (!(await prisma.title.findUnique({ where: { id: body.titleId }, select: { id: true } }))) {
+        throw new HttpError(404, "TITLE_NOT_FOUND", "Title not found");
+      }
+      const now = new Date();
+      const entry = await prisma.userLibraryEntry
+        .create({
+          data: {
+            userId,
+            titleId: body.titleId,
+            status: body.status,
+            startedAt: body.status === "READING" || body.status === "COMPLETED" ? now : null,
+            completedAt: body.status === "COMPLETED" ? now : null,
+          },
+          include: libraryInclude,
+        })
+        .catch((e: { code?: string }) => {
+          if (e.code === "P2002") {
+            throw new HttpError(409, "ALREADY_IN_LIBRARY", "Title is already in your library");
+          }
+          throw e;
+        });
+      res.status(201).json({ entry: presentLibraryEntry(entry) });
     } catch (err) {
       next(err);
     }
