@@ -1,6 +1,6 @@
 # Akashic Records Companion (browser extension)
 
-Chrome and Edge, Manifest V3. Shows your Continue Reading list and lets you update a chapter by
+Chrome and Edge, Manifest V3. Full documentation, permission table and privacy notes: [docs/extension.md](../../docs/extension.md). Shows your Continue Reading list and lets you update a chapter by
 hand. Design and rules: [docs/extension-design.md](../../docs/extension-design.md).
 
 ## Build and load
@@ -20,5 +20,5 @@ only used for a link in the popup.
 
 ## Permissions
 
-`storage` and the API origin. Nothing else: no tabs, history, cookies, or access to other sites.
+`storage`, the API origin, and one content script on the dummy site's chapter pages. No tabs, history, cookies, or other sites.
 The extension keeps only a device token and your display name.

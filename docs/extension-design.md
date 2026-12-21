@@ -214,3 +214,9 @@ my reading of the owner's decision and can be changed.
   - Tests: `tests/adapter.test.ts`, the page section of `tests/core.test.ts`, manifest checks for
     the content script, and `e2e/extensionDetection.spec.ts` (real Edge, real dummy site and API,
     all six scenarios, network check that nothing left the allowed hosts).
+- **4G done (2026-12-21):** `docs/extension.md` (install, permission table, what is read, sent and
+  stored, behaviour rules, Chrome and Edge notes) and `e2e/extensionPrivacy.spec.ts`: no requests
+  or storage while disconnected; content script inert outside `/read/`; local storage holds only
+  token and name; session storage holds no URLs or content; the live page equals the served HTML;
+  the page cannot see an extension API; only documented API calls are made; a revoked device is
+  forgotten while reading and records nothing. Chrome is still not verified automatically.
