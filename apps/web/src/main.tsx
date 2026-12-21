@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "./auth";
 import { AuthPage } from "./pages/AuthPage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { LibraryTransferPage } from "./pages/LibraryTransferPage";
 import { AdminImportPage } from "./pages/AdminImportPage";
+import { AdminCataloguePage } from "./pages/AdminCataloguePage";
 import { AdminPage } from "./pages/AdminPage";
 import { StoryFinderPage } from "./pages/StoryFinderPage";
 import { SuggestPage } from "./pages/SuggestPages";
@@ -33,11 +35,13 @@ function Header() {
         {user ? (
           <>
             <a href="#/library">My library</a>
+            <a href="#/library/transfer">Import / export</a>
             <a href="#/suggest">Suggest</a>
             {user.role === "ADMIN" && (
               <>
                 <a href="#/admin">Suggestions</a>
                 <a href="#/admin/import">Import</a>
+                <a href="#/admin/catalogue">Catalogue</a>
               </>
             )}
             <span className="muted">{user.displayName}</span>
@@ -64,7 +68,9 @@ function Routes() {
   if (path === "/story-finder") return <StoryFinderPage />;
   if (path === "/suggest") return <SuggestPage />;
   if (path === "/admin/import") return <AdminImportPage />;
+  if (path === "/admin/catalogue") return <AdminCataloguePage />;
   if (path === "/admin") return <AdminPage />;
+  if (path === "/library/transfer") return <LibraryTransferPage />;
   if (path === "/library") return <LibraryPage />;
   const m = /^\/title\/([^/]+)$/.exec(path);
   if (m) return <TitlePage id={m[1]!} />;

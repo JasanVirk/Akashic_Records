@@ -1381,6 +1381,19 @@ Potential features, subject to approval:
 Do not silently start import/export implementation just because Phase 1
 or 2 is complete.
 
+### Agreed changes (owner, 2026-12-21)
+
+- Owner gave explicit permission to begin Phase 3.
+- Import is mainly meant for bringing bookmarks over from other sites, as MyAnimeList's own
+  import/export does. First supported source: MyAnimeList's manga list export file (the user's own
+  data, so no MyAnimeList API use). Other sites only after their export format and terms are
+  reviewed.
+- Imports match entries to titles already in the catalogue; they never create titles and never
+  guess. Unmatched entries appear in the error report. Existing entries are kept unless the user
+  chooses to replace them. A preview always comes first.
+- The remaining admin work (a catalogue manager with field verification and conflict resolution)
+  is built together with Phase 3. Details: `docs/library-transfer.md`.
+
 ## Phase 4 --- Browser Extension (OPTIONAL, NOT AUTOMATIC)
 
 This phase is optional and may be dropped if time, permissions, or

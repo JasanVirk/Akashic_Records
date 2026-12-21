@@ -38,6 +38,7 @@ export async function api<T>(
       res.status,
       data.error?.code ?? "ERROR",
       data.error?.message ?? "Request failed",
+      data,
     );
   }
   return data as T;

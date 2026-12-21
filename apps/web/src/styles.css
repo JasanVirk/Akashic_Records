@@ -348,3 +348,20 @@ fieldset.checks legend {
   padding: 0;
   text-decoration: underline;
 }
+
+/* Import / export */
+a.button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+}
+table.plain {
+  max-width: none;
+}
+.wide table.plain {
+  display: block;
+  overflow-x: auto;
+}
