@@ -97,6 +97,7 @@ model User {
   sessions     Session[]
   connectionCodes ExtensionConnectionCode[]
   deviceTokens    DeviceToken[]
+  titleLinks      ExtensionTitleLink[]
   library      UserLibraryEntry[]
   suggestions  TitleSuggestion[]  @relation("SubmittedBy")
   reviewed     TitleSuggestion[]  @relation("ReviewedBy")
@@ -155,6 +156,25 @@ model DeviceToken {
   @@map("device_tokens")
 }
 
+// A user's own, explicitly confirmed association between a title on a supported reading site and
+// a catalogue title. Never created automatically.
+model ExtensionTitleLink {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  source         String
+  sourceTitleKey String   @map("source_title_key")
+  titleId        String   @map("title_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, source, sourceTitleKey])
+  @@index([titleId])
+  @@map("extension_title_links")
+}
+
 model Title {
   id                   String            @id @default(uuid())
   mainTitle            String            @map("main_title")
@@ -194,6 +214,7 @@ model Title {
   fieldStates       TitleFieldState[]
   libraryEntries    UserLibraryEntry[]
   suggestions       TitleSuggestion[]
+  extensionLinks    ExtensionTitleLink[]
 
   @@index([mainTitle])
   @@index([originLanguage])

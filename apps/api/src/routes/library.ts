@@ -256,3 +256,6 @@ export function libraryRouter(prisma: PrismaClient) {
 
   return router;
 }
+
+// Shared with the extension routes so both present a library entry identically.
+export { include as libraryInclude, present as presentLibraryEntry };

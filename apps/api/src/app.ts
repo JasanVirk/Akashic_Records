@@ -27,6 +27,7 @@ export interface AppOptions extends AuthRouteOptions {
   storyFinder?: StoryFinderOptions;
   transferRateLimitMax?: number;
   connectRateLimitMax?: number;
+  deviceRateLimitMax?: number;
 }
 
 export function createApp(opts: AppOptions) {
@@ -49,7 +50,10 @@ export function createApp(opts: AppOptions) {
   app.use("/api/auth", authRouter(prisma, opts));
   app.use("/api/users", usersRouter(prisma));
   app.use("/api/library", libraryRouter(prisma));
-  app.use("/api/extension", extensionRouter(prisma, { connectRateLimitMax: opts.connectRateLimitMax }));
+  app.use("/api/extension", extensionRouter(prisma, {
+      connectRateLimitMax: opts.connectRateLimitMax,
+      deviceRateLimitMax: opts.deviceRateLimitMax,
+    }));
   app.use("/api/library-transfer", libraryTransferRouter(prisma, opts.transferRateLimitMax));
   app.use("/api/insights", insightsRouter(prisma));
   app.use("/api/title-suggestions", suggestionsRouter(prisma));

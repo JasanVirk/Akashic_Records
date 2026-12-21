@@ -147,3 +147,10 @@ my reading of the owner's decision and can be changed.
   website page `#/extensions`. Tests: `tests/extension.test.ts`, `e2e/extensions.spec.ts`.
   Implementation note: the extension calls the API with host permissions, so it does not depend on
   CORS; the API's CORS stays restricted to the website origin.
+- **4B done (2026-12-21):** migration `0005_extension_title_links`; token-scoped routes
+  `GET /api/extension/continue`, `GET /api/extension/titles/search?q=`,
+  `GET /api/extension/links[?source=&key=]`, `PUT /api/extension/links`,
+  `DELETE /api/extension/links/:id`. A link exists only after an explicit `PUT` and never adds the
+  title to a library. The allowed reading sites are an allow-list (`SUPPORTED_SOURCES`, currently
+  only `dummy-reader`); a real site is added only after the owner approves it. Search escapes LIKE
+  wildcards. Tests: `tests/extensionApi.test.ts`.

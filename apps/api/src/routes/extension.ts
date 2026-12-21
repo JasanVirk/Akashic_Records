@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { requireAuth, requireCsrf } from "../auth/middleware.js";
 import { HttpError } from "../errors.js";
+import { libraryInclude, presentLibraryEntry } from "./library.js";
 import {
   createConnectionCode,
   deviceStatus,
@@ -50,6 +51,18 @@ const connectSchema = z
   })
   .strict();
 
+// Reading sites the extension is allowed to link titles from. A real site is added here only after
+// it has been assessed and approved by the owner.
+export const SUPPORTED_SOURCES = ["dummy-reader"] as const;
+const source = z.enum(SUPPORTED_SOURCES);
+const sourceTitleKey = z.string().trim().min(1).max(200);
+
+const searchQuery = z.object({ q: z.string().trim().min(2).max(100) });
+const linkLookup = z.object({ source: source.optional(), key: sourceTitleKey.optional() });
+const linkSchema = z
+  .object({ source, sourceTitleKey, titleId: z.string().uuid() })
+  .strict();
+
 const limiter = (limit: number) =>
   rateLimit({
     windowMs: 60_000,
@@ -61,6 +74,7 @@ const limiter = (limit: number) =>
 
 export interface ExtensionRouteOptions {
   connectRateLimitMax?: number;
+  deviceRateLimitMax?: number;
 }
 
 export function extensionRouter(prisma: PrismaClient, opts: ExtensionRouteOptions = {}) {
@@ -125,12 +139,154 @@ export function extensionRouter(prisma: PrismaClient, opts: ExtensionRouteOption
     }
   });
 
-  router.get("/me", limiter(120), requireDevice(prisma), (req, res) => {
+  // Everything below is token-scoped: the user is always the device's owner, never a request value.
+  const device = [limiter(opts.deviceRateLimitMax ?? 120), requireDevice(prisma)];
+
+  router.get("/me", ...device, (req, res) => {
     const d = req.device!;
     res.json({
       user: { displayName: d.user.displayName },
       device: { id: d.id, label: d.label },
     });
+  });
+
+  // Continue Reading, the same list the website shows.
+  router.get("/continue", ...device, async (req, res, next) => {
+    try {
+      const rows = await prisma.userLibraryEntry.findMany({
+        where: { userId: req.device!.userId, status: "READING" },
+        orderBy: [{ lastProgressUpdatedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+        take: 10,
+        include: libraryInclude,
+      });
+      res.json({ results: rows.map(presentLibraryEntry) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Name search used to suggest which catalogue title a site title is. Suggestions only.
+  router.get("/titles/search", ...device, async (req, res, next) => {
+    try {
+      // Escape LIKE wildcards so the search is literal text ("%%" must not match everything).
+      const q = searchQuery.parse(req.query).q.replace(/[\\%_]/g, "\\$&");
+      const rows = await prisma.title.findMany({
+        where: {
+          OR: [
+            { mainTitle: { contains: q, mode: "insensitive" } },
+            { originalTitle: { contains: q, mode: "insensitive" } },
+            { alternativeTitles: { some: { name: { contains: q, mode: "insensitive" } } } },
+          ],
+        },
+        orderBy: [{ mainTitle: "asc" }, { id: "asc" }],
+        take: 10,
+        select: {
+          id: true,
+          mainTitle: true,
+          formatType: true,
+          coverReference: true,
+          libraryEntries: { where: { userId: req.device!.userId }, select: { id: true } },
+        },
+      });
+      res.json({
+        results: rows.map((t) => ({
+          id: t.id,
+          mainTitle: t.mainTitle,
+          formatType: t.formatType,
+          inLibrary: t.libraryEntries.length > 0,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- title links: (reading site, site's title key) -> catalogue title, per user ----
+  const linkSelect = {
+    id: true,
+    source: true,
+    sourceTitleKey: true,
+    title: { select: { id: true, mainTitle: true } },
+  } as const;
+  const presentLink = async (
+    userId: string,
+    l: {
+      id: string;
+      source: string;
+      sourceTitleKey: string;
+      title: { id: string; mainTitle: string };
+    },
+  ) => ({
+    id: l.id,
+    source: l.source,
+    sourceTitleKey: l.sourceTitleKey,
+    title: l.title,
+    inLibrary:
+      (await prisma.userLibraryEntry.count({ where: { userId, titleId: l.title.id } })) > 0,
+  });
+
+  // Look up one link, or list all of the user's links when no key is given.
+  router.get("/links", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const q = linkLookup.parse(req.query);
+      if (q.source && q.key) {
+        const l = await prisma.extensionTitleLink.findUnique({
+          where: { userId_source_sourceTitleKey: { userId, source: q.source, sourceTitleKey: q.key } },
+          select: linkSelect,
+        });
+        return void res.json({ link: l ? await presentLink(userId, l) : null });
+      }
+      const rows = await prisma.extensionTitleLink.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+        select: linkSelect,
+      });
+      res.json({ results: await Promise.all(rows.map((l) => presentLink(userId, l))) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Called only when the user confirms in the popup. Replaces an existing link for the same key.
+  router.put("/links", ...device, async (req, res, next) => {
+    try {
+      const userId = req.device!.userId;
+      const body = linkSchema.parse(req.body);
+      if (!(await prisma.title.findUnique({ where: { id: body.titleId }, select: { id: true } }))) {
+        throw new HttpError(404, "TITLE_NOT_FOUND", "Title not found");
+      }
+      const link = await prisma.extensionTitleLink.upsert({
+        where: {
+          userId_source_sourceTitleKey: {
+            userId,
+            source: body.source,
+            sourceTitleKey: body.sourceTitleKey,
+          },
+        },
+        create: { userId, ...body },
+        update: { titleId: body.titleId },
+        select: linkSelect,
+      });
+      res.json({ link: await presentLink(userId, link) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete("/links/:id", ...device, async (req, res, next) => {
+    try {
+      const id = z.string().uuid().safeParse(req.params.id);
+      if (!id.success) throw new HttpError(404, "NOT_FOUND", "Link not found");
+      const { count } = await prisma.extensionTitleLink.deleteMany({
+        where: { id: id.data, userId: req.device!.userId },
+      });
+      if (count === 0) throw new HttpError(404, "NOT_FOUND", "Link not found");
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
   });
 
   return router;
