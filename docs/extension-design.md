@@ -220,3 +220,7 @@ my reading of the owner's decision and can be changed.
   token and name; session storage holds no URLs or content; the live page equals the served HTML;
   the page cannot see an extension API; only documented API calls are made; a revoked device is
   forgotten while reading and records nothing. Chrome is still not verified automatically.
+- **4H done (2026-12-21):** review pass over the Phase 4 backend and extension, final checks (lint,
+  build, unit/API tests, browser tests), `plan.md` status updated. Open items: Chrome manual
+  verification; real reading site assessment (only on the owner's request); optionally offering to
+  switch "plan to read" to "reading" when progress arrives (progress events never change status).

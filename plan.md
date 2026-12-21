@@ -1467,8 +1467,11 @@ Build a multi-title reading companion for Akashic Records.
 
 ### Agreed design decisions (owner, 2026-12-21)
 
-Full design: `docs/extension-design.md`. Implementation has not started and waits for the owner's
-approval of that document's implementation breakdown. Phase 5 is not started.
+Full design: `docs/extension-design.md`. Documentation: `docs/extension.md`. Phase 4 was
+implemented in steps 4A to 4G against a local dummy reading site (`apps/dummy-reader`), with the
+owner's approval for each step. No real reading website is supported or assessed yet: that needs
+the owner's go-ahead. Chrome has not been verified (Edge is tested automatically). Phase 5 is not
+started.
 
 - Authentication: one-time connection code exchanged for revocable device tokens; tokens hashed in
   the database, scoped to library operations, revocable per device, expiring after 90 days of
